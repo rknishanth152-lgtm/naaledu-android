@@ -1,0 +1,12 @@
+﻿*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+app/build/
+captures/
+.cxx/
+*.jks
+*.keystore
+firebase/rules-tests/node_modules/
