@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window-level colours only; Compose UI colours come exclusively from NaaleduColors. -->
+    <color name="paper_canvas">#FAF6EE</color>
+    <color name="present_ink">#166534</color>
+
+    <style name="Theme.Naaledu" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper_canvas</item>
+        <item name="android:colorAccent">@color/present_ink</item>
+    </style>
+</resources>

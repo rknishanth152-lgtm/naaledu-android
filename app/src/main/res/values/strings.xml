@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App & common -->
+    <string name="app_name">Naaledu</string>
+    <string name="common_back">Back</string>
+    <string name="common_back_home">Back to Home</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
+    <string name="common_next">Next</string>
+    <string name="common_done">Done</string>
+    <string name="common_undo">Undo</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_close">Close</string>
+    <string name="common_see">See</string>
+    <string name="common_yes">Yes</string>
+    <string name="common_no">No</string>
+    <string name="common_retry">Try again</string>
+    <string name="common_today">Today</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_search">Search</string>
+    <string name="common_date_label">Date</string>
+    <string name="common_change_date">Change date</string>
+
+    <!-- Language switch -->
+    <string name="lang_english">EN</string>
+    <string name="lang_tamil">தமிழ்</string>
+    <string name="lang_switch_cd">Change language</string>
+    <string name="lang_current_cd">Language: %1$s</string>
+
+    <!-- Day names (settle day, register) -->
+    <string name="day_sunday">Sunday</string>
+    <string name="day_monday">Monday</string>
+    <string name="day_tuesday">Tuesday</string>
+    <string name="day_wednesday">Wednesday</string>
+    <string name="day_thursday">Thursday</string>
+    <string name="day_friday">Friday</string>
+    <string name="day_saturday">Saturday</string>
+
+    <!-- Semantic state badges -->
+    <string name="state_present">Present</string>
+    <string name="state_half">Half day</string>
+    <string name="state_absent">Absent</string>
+    <string name="state_extra">Extra</string>
+    <string name="state_cut">Cut</string>
+    <string name="state_advance">Advance</string>
+    <string name="state_conflict">Check</string>
+    <string name="state_unsynced">Not synced</string>
+    <string name="state_locked">Locked</string>
+    <string name="state_not_coming">Not coming</string>
+    <string name="state_done">Done</string>
+    <string name="state_paid">Paid</string>
+
+    <!-- Onboarding / Join (Google Sign-In) -->
+    <string name="onb_welcome_title">Welcome to Naaledu</string>
+    <string name="onb_welcome_body">Daily attendance and Saturday pay, without the notebook.</string>
+    <string name="onb_choose_language">Choose your language</string>
+    <string name="onb_start_farm">Start a new farm</string>
+    <string name="onb_join_farm">Join my family\'s farm</string>
+    <string name="onb_farm_name_label">Farm name</string>
+    <string name="onb_farm_name_hint">For example, Our Farm</string>
+    <string name="onb_your_name_label">Your name</string>
+    <string name="onb_your_name_hint">For example, Amma</string>
+    <string name="onb_sign_in_google">Sign in with Google</string>
+    <string name="onb_sign_in_reason">We use your Google account only to keep your farm safe and in sync on your family\'s phones.</string>
+    <string name="onb_signing_in">Signing in…</string>
+    <string name="onb_join_code_label">6-digit family code</string>
+    <string name="onb_join_code_hint">Ask the farm owner for the code</string>
+    <string name="onb_scan_qr">Scan QR code</string>
+    <string name="onb_join_button">Join farm</string>
+    <string name="onb_create_button">Create farm</string>
+    <string name="onb_you_are_owner">You are the owner of this farm.</string>
+    <string name="onb_joined">You joined %1$s.</string>
+
+    <!-- Home -->
+    <string name="home_sync_ok">Synced with %1$s</string>
+    <string name="home_sync_pending">Not synced yet</string>
+    <string name="home_sync_this_phone">Saved on this phone</string>
+    <string name="home_payday">Payday: %1$s</string>
+    <string name="home_today_card_cd">Today\'s attendance. Opens daily attendance.</string>
+    <string name="home_count_present">Present</string>
+    <string name="home_count_half">Half day</string>
+    <string name="home_count_not_marked">Not marked</string>
+    <string name="home_btn_attendance">Attendance</string>
+    <string name="home_btn_money">Give / Cut money</string>
+    <string name="home_btn_weekly_pay">Weekly Pay</string>
+    <string name="home_btn_workers">Workers &amp; Groups</string>
+    <string name="home_week_so_far">This week so far (to pay)</string>
+    <string name="home_switch_farm">Switch farm</string>
+
+    <!-- Daily attendance -->
+    <string name="att_step1_title">Who came today?</string>
+    <string name="att_step2_title">Check and save</string>
+    <string name="att_week_register">Week register</string>
+    <string name="att_prev_day">Previous day</string>
+    <string name="att_next_day">Next day</string>
+    <string name="att_same_as_last">Same as %1$s</string>
+    <string name="att_everyone_came">Everyone came</string>
+    <string name="att_mode_label">Tapping a photo marks:</string>
+    <string name="att_mode_present">Present</string>
+    <string name="att_mode_half">Half day</string>
+    <string name="att_next_with_counts">Next (%1$d present, %2$d half)</string>
+    <string name="att_count_absent">Absent</string>
+    <string name="att_half_today">Half day today</string>
+    <string name="att_absent_today">Absent today</string>
+    <string name="att_save">Save attendance</string>
+    <string name="att_saved">Attendance saved</string>
+    <string name="att_no_future">You cannot mark a future day.</string>
+    <string name="att_no_last_day">No working day in the last 14 days.</string>
+    <string name="att_locked_confirm">%1$s is already paid for this week. Changing this day changes the pay by %2$s. Continue?</string>
+    <string name="att_tile_cd">%1$s, %2$s</string>
+
+    <!-- Give / Cut money -->
+    <string name="money_title">Give / Cut money</string>
+    <string name="money_pick_worker">Pick a worker</string>
+    <string name="money_type_extra">Extra</string>
+    <string name="money_type_cut">Cut</string>
+    <string name="money_type_advance">Advance</string>
+    <string name="money_explain_extra">Added to this week\'s pay</string>
+    <string name="money_explain_cut">Taken from this week\'s pay</string>
+    <string name="money_explain_advance">Cash given now, taken back on payday</string>
+    <string name="money_amount_label">Amount</string>
+    <string name="money_quick_amounts">Quick amounts</string>
+    <string name="money_key_clear">C</string>
+    <string name="money_key_clear_cd">Clear amount</string>
+    <string name="money_key_backspace_cd">Delete one digit</string>
+    <string name="money_reason_label">Reason (optional)</string>
+    <string name="money_note_hint">Type or speak a short note</string>
+    <string name="money_save_extra">Add extra · %1$s</string>
+    <string name="money_save_cut">Cut · %1$s</string>
+    <string name="money_save_advance">Give advance · %1$s</string>
+    <string name="money_saved">Money entry saved</string>
+    <string name="money_err_zero">Enter an amount more than ₹0.</string>
+    <string name="money_err_max">Maximum ₹99,999 per entry.</string>
+    <string name="money_absent_notice">%1$s was absent on this day. You can still save.</string>
+    <string name="money_dup_title">Is this the same?</string>
+    <string name="money_dup_body">%1$s already added %2$s of %3$s for this worker %4$d min ago.</string>
+    <string name="money_dup_same">Yes, same. Don\'t save</string>
+    <string name="money_dup_new">No, save new</string>
+
+    <!-- Reasons -->
+    <string name="reason_overtime">Overtime</string>
+    <string name="reason_bonus">Bonus</string>
+    <string name="reason_tea_food">Tea / food</string>
+    <string name="reason_came_late">Came late</string>
+    <string name="reason_left_early">Left early</string>
+    <string name="reason_damage">Damage</string>
+    <string name="reason_family_need">Family need</string>
+    <string name="reason_medical">Medical</string>
+    <string name="reason_other">Other</string>
+
+    <!-- Weekly pay & settlement -->
+    <string name="pay_title">Weekly Pay</string>
+    <string name="pay_week_range">%1$s – %2$s</string>
+    <string name="pay_settle_day">Settle day: %1$s</string>
+    <string name="pay_settle_today">Settle today</string>
+    <string name="pay_settle_today_confirm">Close this week today? The next week starts tomorrow.</string>
+    <string name="pay_total_to_pay">Total to pay</string>
+    <string name="pay_paid_progress">%1$d of %2$d paid</string>
+    <string name="pay_prev_week">Last week</string>
+    <string name="pay_next_week">Next week</string>
+    <string name="pay_days_worked">%1$s days</string>
+    <string name="pay_has_changes">has changes</string>
+    <string name="pay_to_pay">To pay</string>
+    <string name="pay_line_wages">Wages</string>
+    <string name="pay_wage_full">%1$d full × %2$s</string>
+    <string name="pay_wage_half">%1$d half × %2$s</string>
+    <string name="pay_line_extras">Extras</string>
+    <string name="pay_line_cuts">Cuts</string>
+    <string name="pay_line_advances">Advance taken</string>
+    <string name="pay_line_carried">Advance carried from last week</string>
+    <string name="pay_line_adjustment">Adjustment</string>
+    <string name="pay_still_to_recover">%1$s advance still to recover</string>
+    <string name="pay_write_off">Write off</string>
+    <string name="pay_write_off_confirm">Forgive %1$s? It will not be taken back later.</string>
+    <string name="pay_change_final">Change final amount</string>
+    <string name="pay_mark_paid">Mark as paid</string>
+    <string name="pay_paid">Paid</string>
+    <string name="pay_unmark_paid">Un-mark paid</string>
+    <string name="pay_unmark_confirm">Un-mark paid for %1$s? Paid before: %2$s. New total: %3$s. Difference: %4$s.</string>
+    <string name="pay_already_paid_by">Already paid by %1$s</string>
+    <string name="pay_blocked_conflict">Fix the attendance warning before paying.</string>
+    <string name="pay_missing_wage">No wage is set for some days. Ask the owner to set the group wage.</string>
+    <string name="pay_summary_title">This week\'s totals</string>
+    <string name="pay_summary_paid">Total paid</string>
+
+    <!-- Week register (view-only) -->
+    <string name="reg_title">Week register</string>
+    <string name="reg_view_only_note">Only for looking. Mark attendance on the daily screen.</string>
+    <string name="reg_last_week">‹ Last week</string>
+    <string name="reg_next_week">Next ›</string>
+    <string name="reg_col_days">Days</string>
+    <string name="reg_day_su">Su</string>
+    <string name="reg_day_mo">Mo</string>
+    <string name="reg_day_tu">Tu</string>
+    <string name="reg_day_we">We</string>
+    <string name="reg_day_th">Th</string>
+    <string name="reg_day_fr">Fr</string>
+    <string name="reg_day_sa">Sa</string>
+    <string name="reg_people_came">People came</string>
+    <string name="reg_legend">X Present · 1/2 Half day · – Absent</string>
+    <string name="reg_pay_link">These days go into %1$s\'s weekly pay</string>
+
+    <!-- Workers & Groups -->
+    <string name="wg_title">Workers &amp; Groups</string>
+    <string name="wg_tab_workers">Workers</string>
+    <string name="wg_tab_groups">Groups</string>
+    <string name="wg_tab_family">Family phones</string>
+    <string name="wg_settings">Settings</string>
+    <string name="group_add">Add group</string>
+    <string name="group_edit">Edit group</string>
+    <string name="group_delete">Delete group</string>
+    <string name="group_name_label">Group name</string>
+    <string name="group_name_hint">For example, Pudur group</string>
+    <string name="group_color_label">Colour</string>
+    <string name="group_men_wage">Men\'s daily wage</string>
+    <string name="group_women_wage">Women\'s daily wage</string>
+    <string name="group_wage_from_date">From which date?</string>
+    <string name="group_workers_count">%1$d workers</string>
+    <string name="group_delete_blocked">Move the workers to another group first.</string>
+    <string name="group_color_violet">Violet</string>
+    <string name="group_color_teal">Teal</string>
+    <string name="group_color_orchid">Orchid</string>
+    <string name="group_color_bronze">Bronze</string>
+    <string name="group_color_umber">Umber</string>
+    <string name="group_color_slate">Slate</string>
+    <string name="worker_add">Add worker</string>
+    <string name="worker_step_photo">Take photo</string>
+    <string name="worker_photo_gallery">Choose from gallery</string>
+    <string name="worker_photo_skip">Skip photo</string>
+    <string name="worker_step_name">Name</string>
+    <string name="worker_name_hint">Type or speak the name</string>
+    <string name="worker_step_gender">Man or woman?</string>
+    <string name="gender_man">Man</string>
+    <string name="gender_woman">Woman</string>
+    <string name="worker_step_group">Group</string>
+    <string name="worker_daily_wage">Daily wage: %1$s</string>
+    <string name="worker_search_hint">Search workers</string>
+    <string name="worker_special_wage">Special wage</string>
+    <string name="worker_special_tag">special</string>
+    <string name="worker_stop">Stop: not coming</string>
+    <string name="worker_delete_blocked">This worker has records, so they cannot be deleted. Mark them as Not coming instead.</string>
+    <string name="worker_this_week">This week</string>
+    <string name="worker_money_history">Past money entries</string>
+    <string name="worker_change_from_date">Apply from which date?</string>
+    <string name="worker_photo_cd">Photo of %1$s</string>
+
+    <!-- Family phones, invites & settings -->
+    <string name="family_title">Family phones</string>
+    <string name="family_invite">Invite family member</string>
+    <string name="family_code_title">Family code</string>
+    <string name="family_code_valid">Valid for 24 hours</string>
+    <string name="family_qr_cd">QR code for the family code</string>
+    <string name="family_share_whatsapp">Share on WhatsApp</string>
+    <string name="family_invite_message">Join our farm \"%1$s\" on Naaledu. Family code: %2$s</string>
+    <string name="family_synced_minutes_ago">Synced %1$d min ago</string>
+    <string name="family_synced_just_now">Synced just now</string>
+    <string name="family_role_owner">Owner</string>
+    <string name="family_role_member">Member</string>
+    <string name="family_remove_member">Remove</string>
+    <string name="family_remove_confirm">Remove %1$s? That phone will lose access to this farm.</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_language">Language</string>
+
+    <!-- Conflicts -->
+    <string name="conflict_title">Records disagree</string>
+    <string name="conflict_body">%1$s marked %2$s differently. %1$s: %3$s (%4$s) · You: %5$s</string>
+    <string name="conflict_keep_theirs">Keep %1$s\'s</string>
+    <string name="conflict_keep_mine">Keep mine</string>
+    <string name="conflict_blocks_pay">Weekly Pay is on hold for this worker until this is fixed.</string>
+    <string name="conflict_resolved">Attendance fixed</string>
+
+    <!-- Undo -->
+    <string name="undo_seconds_left_cd">Undo available for %1$d seconds</string>
+
+    <!-- Errors -->
+    <string name="error_generic">Something went wrong. Please try again.</string>
+    <string name="error_offline_join">Joining a farm needs internet.</string>
+    <string name="error_sign_in_failed">Sign-in did not finish. Please try again.</string>
+    <string name="error_sign_in_cancelled">Sign-in was cancelled.</string>
+    <string name="error_no_google_account">Add a Google account to this phone first.</string>
+    <string name="error_invalid_code">This code is not valid. Ask the owner for a new one.</string>
+    <string name="error_code_expired">This code has expired. Ask the owner for a new one.</string>
+    <string name="error_no_access">You no longer have access to this farm.</string>
+    <string name="error_photo_too_large">This photo is too large. Try another one.</string>
+    <string name="error_camera_unavailable">The camera is not available.</string>
+    <string name="error_week_locked">This week is paid and locked. Ask the owner to un-mark paid first.</string>
+    <string name="error_owner_only">Only the farm owner can do this.</string>
+    <string name="error_name_required">Please enter a name.</string>
+    <string name="error_wage_required">Please enter a daily wage.</string>
+</resources>

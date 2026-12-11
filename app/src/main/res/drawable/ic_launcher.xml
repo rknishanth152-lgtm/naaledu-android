@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder launcher mark: a ledger page with a tick. Replace with final adaptive icon in Run 3. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@color/present_ink"
+        android:pathData="M8,4h32a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4H8a4,4 0,0 1,-4 -4V8a4,4 0,0 1,4 -4z" />
+    <path
+        android:fillColor="@color/paper_canvas"
+        android:pathData="M20.5,32.2l-7.1,-7.1l2.8,-2.8l4.3,4.3l11.3,-11.3l2.8,2.8z" />
+</vector>

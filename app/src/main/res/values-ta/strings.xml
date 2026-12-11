@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App & common -->
+    <string name="app_name">நாளேடு</string>
+    <string name="common_back">பின்செல்</string>
+    <string name="common_back_home">முகப்புக்குச் செல்</string>
+    <string name="common_cancel">ரத்து</string>
+    <string name="common_save">சேமி</string>
+    <string name="common_next">அடுத்து</string>
+    <string name="common_done">முடிந்தது</string>
+    <string name="common_undo">திரும்பப் பெறு</string>
+    <string name="common_confirm">உறுதி செய்</string>
+    <string name="common_delete">நீக்கு</string>
+    <string name="common_edit">மாற்று</string>
+    <string name="common_close">மூடு</string>
+    <string name="common_see">பார்</string>
+    <string name="common_yes">ஆம்</string>
+    <string name="common_no">இல்லை</string>
+    <string name="common_retry">மீண்டும் முயல்</string>
+    <string name="common_today">இன்று</string>
+    <string name="common_loading">ஏற்றுகிறது…</string>
+    <string name="common_search">தேடு</string>
+    <string name="common_date_label">தேதி</string>
+    <string name="common_change_date">தேதியை மாற்று</string>
+
+    <!-- Language switch -->
+    <string name="lang_english">EN</string>
+    <string name="lang_tamil">தமிழ்</string>
+    <string name="lang_switch_cd">மொழியை மாற்று</string>
+    <string name="lang_current_cd">மொழி: %1$s</string>
+
+    <!-- Day names -->
+    <string name="day_sunday">ஞாயிறு</string>
+    <string name="day_monday">திங்கள்</string>
+    <string name="day_tuesday">செவ்வாய்</string>
+    <string name="day_wednesday">புதன்</string>
+    <string name="day_thursday">வியாழன்</string>
+    <string name="day_friday">வெள்ளி</string>
+    <string name="day_saturday">சனி</string>
+
+    <!-- Semantic state badges -->
+    <string name="state_present">வந்தார்</string>
+    <string name="state_half">அரை நாள்</string>
+    <string name="state_absent">வரவில்லை</string>
+    <string name="state_extra">கூடுதல்</string>
+    <string name="state_cut">பிடித்தம்</string>
+    <string name="state_advance">முன்பணம்</string>
+    <string name="state_conflict">சரிபார்</string>
+    <string name="state_unsynced">ஒத்திசைக்கவில்லை</string>
+    <string name="state_locked">பூட்டப்பட்டது</string>
+    <string name="state_not_coming">வருவதில்லை</string>
+    <string name="state_done">முடிந்தது</string>
+    <string name="state_paid">கொடுத்தாச்சு</string>
+
+    <!-- Onboarding / Join (Google Sign-In) -->
+    <string name="onb_welcome_title">நாளேடுக்கு வரவேற்கிறோம்</string>
+    <string name="onb_welcome_body">நோட்டுப் புத்தகம் இல்லாமல் தினசரி வருகையும் சனிக்கிழமை சம்பளமும்.</string>
+    <string name="onb_choose_language">உங்கள் மொழியைத் தேர்ந்தெடுங்கள்</string>
+    <string name="onb_start_farm">புதிய பண்ணையைத் தொடங்கு</string>
+    <string name="onb_join_farm">குடும்பப் பண்ணையில் சேர்</string>
+    <string name="onb_farm_name_label">பண்ணையின் பெயர்</string>
+    <string name="onb_farm_name_hint">எ.கா. நம்ம பண்ணை</string>
+    <string name="onb_your_name_label">உங்கள் பெயர்</string>
+    <string name="onb_your_name_hint">எ.கா. அம்மா</string>
+    <string name="onb_sign_in_google">Google மூலம் உள்நுழை</string>
+    <string name="onb_sign_in_reason">உங்கள் பண்ணைத் தகவலைப் பாதுகாப்பாக வைக்கவும், குடும்ப போன்களில் ஒத்திசைக்கவும் மட்டுமே Google கணக்கைப் பயன்படுத்துகிறோம்.</string>
+    <string name="onb_signing_in">உள்நுழைகிறது…</string>
+    <string name="onb_join_code_label">6 இலக்கக் குடும்பக் குறியீடு</string>
+    <string name="onb_join_code_hint">பண்ணை உரிமையாளரிடம் குறியீட்டைக் கேளுங்கள்</string>
+    <string name="onb_scan_qr">QR குறியீட்டை ஸ்கேன் செய்</string>
+    <string name="onb_join_button">பண்ணையில் சேர்</string>
+    <string name="onb_create_button">பண்ணையை உருவாக்கு</string>
+    <string name="onb_you_are_owner">இந்தப் பண்ணையின் உரிமையாளர் நீங்கள்.</string>
+    <string name="onb_joined">%1$s பண்ணையில் சேர்ந்துவிட்டீர்கள்.</string>
+
+    <!-- Home -->
+    <string name="home_sync_ok">%1$s உடன் ஒத்திசைந்தது</string>
+    <string name="home_sync_pending">இன்னும் ஒத்திசைக்கவில்லை</string>
+    <string name="home_sync_this_phone">இந்த போனில் சேமிக்கப்பட்டது</string>
+    <string name="home_payday">சம்பள நாள்: %1$s</string>
+    <string name="home_today_card_cd">இன்றைய வருகை. தினசரி வருகையைத் திறக்கும்.</string>
+    <string name="home_count_present">வந்தவர்</string>
+    <string name="home_count_half">அரை நாள்</string>
+    <string name="home_count_not_marked">குறிக்கவில்லை</string>
+    <string name="home_btn_attendance">வருகை</string>
+    <string name="home_btn_money">பணம் கொடு / பிடி</string>
+    <string name="home_btn_weekly_pay">வாரச் சம்பளம்</string>
+    <string name="home_btn_workers">ஆட்கள் &amp; குழுக்கள்</string>
+    <string name="home_week_so_far">இந்த வாரம் இதுவரை (கொடுக்க வேண்டியது)</string>
+    <string name="home_switch_farm">பண்ணையை மாற்று</string>
+
+    <!-- Daily attendance -->
+    <string name="att_step1_title">இன்று யார் வந்தார்கள்?</string>
+    <string name="att_step2_title">சரிபார்த்துச் சேமி</string>
+    <string name="att_week_register">வாரப் பதிவேடு</string>
+    <string name="att_prev_day">முந்தைய நாள்</string>
+    <string name="att_next_day">அடுத்த நாள்</string>
+    <string name="att_same_as_last">%1$s போலவே</string>
+    <string name="att_everyone_came">எல்லோரும் வந்தார்கள்</string>
+    <string name="att_mode_label">புகைப்படத்தைத் தொட்டால்:</string>
+    <string name="att_mode_present">வந்தார்</string>
+    <string name="att_mode_half">அரை நாள்</string>
+    <string name="att_next_with_counts">அடுத்து (%1$d வந்தவர், %2$d அரை நாள்)</string>
+    <string name="att_count_absent">வரவில்லை</string>
+    <string name="att_half_today">இன்று அரை நாள்</string>
+    <string name="att_absent_today">இன்று வரவில்லை</string>
+    <string name="att_save">வருகையைச் சேமி</string>
+    <string name="att_saved">வருகை சேமிக்கப்பட்டது</string>
+    <string name="att_no_future">வரும் நாட்களுக்குக் குறிக்க முடியாது.</string>
+    <string name="att_no_last_day">கடந்த 14 நாட்களில் வேலை நாள் இல்லை.</string>
+    <string name="att_locked_confirm">%1$s-க்கு இந்த வாரச் சம்பளம் கொடுத்தாச்சு. இந்த நாளை மாற்றினால் சம்பளம் %2$s மாறும். தொடரவா?</string>
+    <string name="att_tile_cd">%1$s, %2$s</string>
+
+    <!-- Give / Cut money -->
+    <string name="money_title">பணம் கொடு / பிடி</string>
+    <string name="money_pick_worker">ஆளைத் தேர்ந்தெடு</string>
+    <string name="money_type_extra">கூடுதல்</string>
+    <string name="money_type_cut">பிடித்தம்</string>
+    <string name="money_type_advance">முன்பணம்</string>
+    <string name="money_explain_extra">இந்த வாரச் சம்பளத்துடன் சேரும்</string>
+    <string name="money_explain_cut">இந்த வாரச் சம்பளத்தில் கழியும்</string>
+    <string name="money_explain_advance">இப்போது கொடுக்கும் பணம், சம்பள நாளில் கழியும்</string>
+    <string name="money_amount_label">தொகை</string>
+    <string name="money_quick_amounts">விரைவுத் தொகைகள்</string>
+    <string name="money_key_clear">C</string>
+    <string name="money_key_clear_cd">தொகையை அழி</string>
+    <string name="money_key_backspace_cd">ஒரு இலக்கத்தை நீக்கு</string>
+    <string name="money_reason_label">காரணம் (விருப்பம்)</string>
+    <string name="money_note_hint">சிறு குறிப்பை எழுதுங்கள் அல்லது பேசுங்கள்</string>
+    <string name="money_save_extra">கூடுதல் சேர் · %1$s</string>
+    <string name="money_save_cut">பிடித்தம் · %1$s</string>
+    <string name="money_save_advance">முன்பணம் கொடு · %1$s</string>
+    <string name="money_saved">பணப் பதிவு சேமிக்கப்பட்டது</string>
+    <string name="money_err_zero">₹0-க்கு மேல் தொகையை உள்ளிடுங்கள்.</string>
+    <string name="money_err_max">ஒரு பதிவுக்கு அதிகபட்சம் ₹99,999.</string>
+    <string name="money_absent_notice">இந்த நாளில் %1$s வரவில்லை. இருந்தாலும் சேமிக்கலாம்.</string>
+    <string name="money_dup_title">இது அதே பதிவா?</string>
+    <string name="money_dup_body">%4$d நிமிடம் முன் %1$s இதே ஆளுக்கு %3$s %2$s சேர்த்துள்ளார்.</string>
+    <string name="money_dup_same">ஆம், அதேதான். சேமிக்க வேண்டாம்</string>
+    <string name="money_dup_new">இல்லை, புதிதாகச் சேமி</string>
+
+    <!-- Reasons -->
+    <string name="reason_overtime">கூடுதல் நேரம்</string>
+    <string name="reason_bonus">போனஸ்</string>
+    <string name="reason_tea_food">டீ / சாப்பாடு</string>
+    <string name="reason_came_late">தாமதமாக வந்தார்</string>
+    <string name="reason_left_early">சீக்கிரம் போனார்</string>
+    <string name="reason_damage">சேதம்</string>
+    <string name="reason_family_need">குடும்பத் தேவை</string>
+    <string name="reason_medical">மருத்துவம்</string>
+    <string name="reason_other">மற்றவை</string>
+
+    <!-- Weekly pay & settlement -->
+    <string name="pay_title">வாரச் சம்பளம்</string>
+    <string name="pay_week_range">%1$s – %2$s</string>
+    <string name="pay_settle_day">கணக்கு முடிக்கும் நாள்: %1$s</string>
+    <string name="pay_settle_today">இன்றே கணக்கு முடி</string>
+    <string name="pay_settle_today_confirm">இந்த வாரக் கணக்கை இன்றே முடிக்கவா? அடுத்த வாரம் நாளை தொடங்கும்.</string>
+    <string name="pay_total_to_pay">மொத்தம் கொடுக்க வேண்டியது</string>
+    <string name="pay_paid_progress">%2$d பேரில் %1$d பேருக்குக் கொடுத்தாச்சு</string>
+    <string name="pay_prev_week">கடந்த வாரம்</string>
+    <string name="pay_next_week">அடுத்த வாரம்</string>
+    <string name="pay_days_worked">%1$s நாள்</string>
+    <string name="pay_has_changes">மாற்றங்கள் உள்ளன</string>
+    <string name="pay_to_pay">கொடுக்க வேண்டியது</string>
+    <string name="pay_line_wages">கூலி</string>
+    <string name="pay_wage_full">%1$d முழு நாள் × %2$s</string>
+    <string name="pay_wage_half">%1$d அரை நாள் × %2$s</string>
+    <string name="pay_line_extras">கூடுதல்</string>
+    <string name="pay_line_cuts">பிடித்தம்</string>
+    <string name="pay_line_advances">வாங்கிய முன்பணம்</string>
+    <string name="pay_line_carried">கடந்த வார மீதி முன்பணம்</string>
+    <string name="pay_line_adjustment">சரிக்கட்டல்</string>
+    <string name="pay_still_to_recover">இன்னும் %1$s முன்பணம் பிடிக்க வேண்டும்</string>
+    <string name="pay_write_off">தள்ளுபடி செய்</string>
+    <string name="pay_write_off_confirm">%1$s தள்ளுபடி செய்யவா? பிறகு திரும்பப் பிடிக்கப்படாது.</string>
+    <string name="pay_change_final">இறுதித் தொகையை மாற்று</string>
+    <string name="pay_mark_paid">கொடுத்ததாகக் குறி</string>
+    <string name="pay_paid">கொடுத்தாச்சு</string>
+    <string name="pay_unmark_paid">கொடுத்ததை நீக்கு</string>
+    <string name="pay_unmark_confirm">%1$s-க்கு கொடுத்ததை நீக்கவா? முன்பு கொடுத்தது: %2$s. புதிய மொத்தம்: %3$s. வித்தியாசம்: %4$s.</string>
+    <string name="pay_already_paid_by">%1$s ஏற்கனவே கொடுத்துவிட்டார்</string>
+    <string name="pay_blocked_conflict">கொடுப்பதற்கு முன் வருகை எச்சரிக்கையைச் சரிசெய்யுங்கள்.</string>
+    <string name="pay_missing_wage">சில நாட்களுக்குக் கூலி அமைக்கவில்லை. குழுக் கூலியை அமைக்க உரிமையாளரிடம் சொல்லுங்கள்.</string>
+    <string name="pay_summary_title">இந்த வார மொத்தம்</string>
+    <string name="pay_summary_paid">மொத்தம் கொடுத்தது</string>
+
+    <!-- Week register (view-only) -->
+    <string name="reg_title">வாரப் பதிவேடு</string>
+    <string name="reg_view_only_note">பார்ப்பதற்கு மட்டும். வருகையைத் தினசரி திரையில் குறியுங்கள்.</string>
+    <string name="reg_last_week">‹ கடந்த வாரம்</string>
+    <string name="reg_next_week">அடுத்து ›</string>
+    <string name="reg_col_days">நாள்</string>
+    <string name="reg_day_su">ஞா</string>
+    <string name="reg_day_mo">தி</string>
+    <string name="reg_day_tu">செ</string>
+    <string name="reg_day_we">பு</string>
+    <string name="reg_day_th">வி</string>
+    <string name="reg_day_fr">வெ</string>
+    <string name="reg_day_sa">ச</string>
+    <string name="reg_people_came">வந்தவர்கள்</string>
+    <string name="reg_legend">X வந்தார் · 1/2 அரை நாள் · – வரவில்லை</string>
+    <string name="reg_pay_link">இந்த நாட்கள் %1$s வாரச் சம்பளத்தில் சேரும்</string>
+
+    <!-- Workers & Groups -->
+    <string name="wg_title">ஆட்கள் &amp; குழுக்கள்</string>
+    <string name="wg_tab_workers">ஆட்கள்</string>
+    <string name="wg_tab_groups">குழுக்கள்</string>
+    <string name="wg_tab_family">குடும்ப போன்கள்</string>
+    <string name="wg_settings">அமைப்புகள்</string>
+    <string name="group_add">குழுவைச் சேர்</string>
+    <string name="group_edit">குழுவை மாற்று</string>
+    <string name="group_delete">குழுவை நீக்கு</string>
+    <string name="group_name_label">குழுவின் பெயர்</string>
+    <string name="group_name_hint">எ.கா. புதூர் குழு</string>
+    <string name="group_color_label">நிறம்</string>
+    <string name="group_men_wage">ஆண் தினக் கூலி</string>
+    <string name="group_women_wage">பெண் தினக் கூலி</string>
+    <string name="group_wage_from_date">எந்தத் தேதியிலிருந்து?</string>
+    <string name="group_workers_count">%1$d ஆட்கள்</string>
+    <string name="group_delete_blocked">முதலில் ஆட்களை வேறு குழுவுக்கு மாற்றுங்கள்.</string>
+    <string name="group_color_violet">ஊதா</string>
+    <string name="group_color_teal">கடல் பச்சை</string>
+    <string name="group_color_orchid">செவ்வூதா</string>
+    <string name="group_color_bronze">வெண்கலம்</string>
+    <string name="group_color_umber">செம்மண்</string>
+    <string name="group_color_slate">கருநீலம்</string>
+    <string name="worker_add">ஆளைச் சேர்</string>
+    <string name="worker_step_photo">புகைப்படம் எடு</string>
+    <string name="worker_photo_gallery">கேலரியிலிருந்து எடு</string>
+    <string name="worker_photo_skip">புகைப்படம் வேண்டாம்</string>
+    <string name="worker_step_name">பெயர்</string>
+    <string name="worker_name_hint">பெயரை எழுதுங்கள் அல்லது பேசுங்கள்</string>
+    <string name="worker_step_gender">ஆணா, பெண்ணா?</string>
+    <string name="gender_man">ஆண்</string>
+    <string name="gender_woman">பெண்</string>
+    <string name="worker_step_group">குழு</string>
+    <string name="worker_daily_wage">தினக் கூலி: %1$s</string>
+    <string name="worker_search_hint">ஆட்களைத் தேடு</string>
+    <string name="worker_special_wage">சிறப்புக் கூலி</string>
+    <string name="worker_special_tag">சிறப்பு</string>
+    <string name="worker_stop">நிறுத்து: வருவதில்லை</string>
+    <string name="worker_delete_blocked">இவருக்குப் பதிவுகள் உள்ளதால் நீக்க முடியாது. பதிலாக \"வருவதில்லை\" எனக் குறியுங்கள்.</string>
+    <string name="worker_this_week">இந்த வாரம்</string>
+    <string name="worker_money_history">முந்தைய பணப் பதிவுகள்</string>
+    <string name="worker_change_from_date">எந்தத் தேதியிலிருந்து?</string>
+    <string name="worker_photo_cd">%1$s புகைப்படம்</string>
+
+    <!-- Family phones, invites & settings -->
+    <string name="family_title">குடும்ப போன்கள்</string>
+    <string name="family_invite">குடும்பத்தினரை அழை</string>
+    <string name="family_code_title">குடும்பக் குறியீடு</string>
+    <string name="family_code_valid">24 மணி நேரம் செல்லும்</string>
+    <string name="family_qr_cd">குடும்பக் குறியீட்டின் QR</string>
+    <string name="family_share_whatsapp">WhatsApp-இல் பகிர்</string>
+    <string name="family_invite_message">நாளேடு செயலியில் \"%1$s\" பண்ணையில் சேருங்கள். குடும்பக் குறியீடு: %2$s</string>
+    <string name="family_synced_minutes_ago">%1$d நிமிடம் முன் ஒத்திசைந்தது</string>
+    <string name="family_synced_just_now">இப்போதுதான் ஒத்திசைந்தது</string>
+    <string name="family_role_owner">உரிமையாளர்</string>
+    <string name="family_role_member">உறுப்பினர்</string>
+    <string name="family_remove_member">நீக்கு</string>
+    <string name="family_remove_confirm">%1$s-ஐ நீக்கவா? அந்த போனில் இந்தப் பண்ணை இனி திறக்காது.</string>
+    <string name="settings_title">அமைப்புகள்</string>
+    <string name="settings_language">மொழி</string>
+
+    <!-- Conflicts -->
+    <string name="conflict_title">பதிவுகள் ஒத்துப்போகவில்லை</string>
+    <string name="conflict_body">%1$s, %2$s-ஐ வேறு விதமாகக் குறித்துள்ளார். %1$s: %3$s (%4$s) · நீங்கள்: %5$s</string>
+    <string name="conflict_keep_theirs">%1$s குறித்ததை வை</string>
+    <string name="conflict_keep_mine">என்னுடையதை வை</string>
+    <string name="conflict_blocks_pay">இதைச் சரிசெய்யும் வரை இவருக்கு வாரச் சம்பளம் கொடுக்க முடியாது.</string>
+    <string name="conflict_resolved">வருகை சரிசெய்யப்பட்டது</string>
+
+    <!-- Undo -->
+    <string name="undo_seconds_left_cd">%1$d விநாடிகளுக்குள் திரும்பப் பெறலாம்</string>
+
+    <!-- Errors -->
+    <string name="error_generic">ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.</string>
+    <string name="error_offline_join">பண்ணையில் சேர இணையம் தேவை.</string>
+    <string name="error_sign_in_failed">உள்நுழைவு முடியவில்லை. மீண்டும் முயலுங்கள்.</string>
+    <string name="error_sign_in_cancelled">உள்நுழைவு ரத்து செய்யப்பட்டது.</string>
+    <string name="error_no_google_account">முதலில் இந்த போனில் Google கணக்கைச் சேருங்கள்.</string>
+    <string name="error_invalid_code">இந்தக் குறியீடு செல்லாது. உரிமையாளரிடம் புதியதைக் கேளுங்கள்.</string>
+    <string name="error_code_expired">இந்தக் குறியீட்டின் காலம் முடிந்தது. உரிமையாளரிடம் புதியதைக் கேளுங்கள்.</string>
+    <string name="error_no_access">இந்தப் பண்ணையைத் திறக்க இனி அனுமதி இல்லை.</string>
+    <string name="error_photo_too_large">இந்தப் புகைப்படம் மிகப் பெரியது. வேறொன்றை முயலுங்கள்.</string>
+    <string name="error_camera_unavailable">கேமரா கிடைக்கவில்லை.</string>
+    <string name="error_week_locked">இந்த வாரம் கொடுத்துப் பூட்டப்பட்டது. முதலில் கொடுத்ததை நீக்க உரிமையாளரிடம் சொல்லுங்கள்.</string>
+    <string name="error_owner_only">பண்ணை உரிமையாளர் மட்டுமே இதைச் செய்ய முடியும்.</string>
+    <string name="error_name_required">பெயரை உள்ளிடுங்கள்.</string>
+    <string name="error_wage_required">தினக் கூலியை உள்ளிடுங்கள்.</string>
+</resources>
