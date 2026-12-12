@@ -143,6 +143,28 @@ The optional `mobile-mcp`, `android-development` and `security-audit-skills` ski
   - `./gradlew assembleDebug assembleRelease`: **BUILD SUCCESSFUL** (`app-debug.apk` 55.37 MB, R8-minified `app-release-unsigned.apk` 6.16 MB).
   - **Live vivo V2404 walkthrough (Demo mode only; live farm untouched):** verified animated Leaf-Ledger splash, Home EN & தமிழ் sliding pill, Daily Attendance Step 1 & Step 2 Conflict Card, Week Register, Give / Cut Money, Weekly Pay, Group Detail, and Add Worker Step 1 → Step 5 (`No group`, `₹400`) with IME-aware `Next`/`Save` CTAs and zero errors/crashes.
 
+## 6d. Themed Farm Switcher, Studio SVG Polish, Two-Farm Audit & Complete Summaries (2026-12-12)
+- **Themed "My Farms" Switcher (`HomeScreen.kt`):**
+  - Replaced the stark-white Material `DropdownMenu` on the Home top bar with a cohesive Sunlit Field Ledger `MyFarmsBottomSheet` (`PaperCanvas` surface, rotating chevron `0° ↔ 180°`, farm count pill, tactile farm rows with `NaaleduIcons.Farm`, Owner/Member role pill, Paddy Green active pill, and bottom `>=52dp` `+ Start or join another farm` action routing into the existing `NaaleduRoute.Onboarding(allowBackToHome = true)` flow).
+  - `[Logo] [Farm Name ▾]` is always tappable (`>=48dp`, `Modifier.weight(1f)`) even with 1 farm and never collides with `EN | தமிழ்` at `360dp / 1.3x` Tamil scale.
+- **Two-Farm Spec Audit & Complete Isolation:**
+  - Fixed `FarmSessionStore.onAuthChanged` DataStore fallback race when creating/joining a second farm; switching farms now cancels prior `farmJob`/`photoSyncJob`, calls `FirestoreConfig.clearFarmSources()`, clears `UndoManager`, resets `_state` farm fields synchronously, and guards emissions with `activeListeningFarmId`.
+  - All feature ViewModels (`DailyAttendance`, `Money`, `WeeklyPay`, `WeekRegister`, `WorkersGroups`, `FarmSummary`, `WorkerProfile`) and stateful screens reset transient drafts, filters, dialogs, and week offsets on `activeFarmId` change.
+  - Added 5 mixed-role two-farm rules emulator tests (`Son = OWNER of Farm A & MEMBER of Farm B`) in `firebase/rules-tests/test/firestore.rules.test.mjs` confirming zero privilege bleed across farms (**131 passing total**).
+  - Upgraded `DemoSandbox.kt` with two complete isolated multi-week farms (`Therku Thotam` [Owner] & `Vadakku Thotam` [Member]) and Demo `createFarm` support.
+- **Studio Duotone SVG Iconography Polish:**
+  - Upgraded 16 custom Android Vector Drawables in `res/drawable/ic_*.xml` to a unified 24dp optical grid with `1.85–1.95dp` rounded strokes and semantic `fillAlpha="0.14–0.22"` duotone fills (preserved by Compose `Icon` tint), added `ic_farm_summary.xml` and `ic_farm_badge.xml`, and framed the 4 Home tiles in `48dp` soft-tinted rounded squircle badges.
+- **Offline-First Farm Summary & Complete Worker Profile:**
+  - Added pure-Kotlin `SummaryCalculator.kt` (`Long` paise, `WageResolver`, `ConflictResolver`, final-only `PayCalculator.roundHalfUpToRupee`, `THIS_WEEK | THIS_MONTH | ALL_TIME` periods, group/ungrouped subtotals, month-grouped attendance log, settlements/money timeline, wage history timeline) backed by offline-first `fetchAllAttendance` / `fetchAllMoneyEntries` / `fetchAllSettlements`.
+  - Built `FarmSummaryScreen.kt` + `FarmSummaryViewModel.kt` (1-tap entry from Home `FarmSummaryHomeStrip`) and `WorkerProfileScreen.kt` + `WorkerProfileViewModel.kt` (reachable by tapping any worker from Workers tab, Farm Summary, or Group Detail; includes Header, Scorecard, `This week | This month | All time` toggle, and 3 animated detail tabs: Attendance, Money & Pay, Wage History + Owner `Change daily wage`).
+- **Verification Gates (all green):**
+  - `./gradlew testDebugUnitTest`: **80 tests, 0 failures, 0 skipped** (includes `SummaryCalculatorTest` [3], two-farm switch & summary/profile `ViewModelsTest` [12], and 14 Robolectric `360dp / 1.3x / தமிழ்` Compose a11y tests).
+  - `./gradlew lintDebug`: **0 errors, 55 warnings (0 `MissingTranslation`)**, **367/367** matched EN/தமிழ் strings & **4/4** matched plurals, **0** `"village"`/`"கிராமம்"` hits, **0** hardcoded hex colors outside `NaaleduColors.kt`.
+  - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: **131 passing**.
+  - `./gradlew assembleDebug assembleRelease`: **BUILD SUCCESSFUL** (`app-debug.apk` 55.14 MB, R8-minified `app-release-unsigned.apk` 6.33 MB).
+  - **Live vivo V2404 walkthrough (Demo mode only; live farm untouched):** visually verified upgraded duotone Home tiles in EN & தமிழ், themed My Farms switcher sheet, switching `Therku Thotam ↔ Vadakku Thotam` with full data isolation, Farm Summary (`This week` / `All time`, EN & தமிழ்), and Complete Worker Profile (`Attendance`, `Money & Pay`, `Wage history`).
+  - **Live Firebase Reminder:** Run `npx firebase-tools deploy --only firestore:rules` if the latest `firebase/firestore.rules` have not yet been deployed to `naaledu-f7cd3`.
+
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell
 $env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/dev/naaledu-android/.gradle/udtmp"
@@ -165,4 +187,4 @@ $adb = "C:\Users\RK NISHANTH\AppData\Local\Android\Sdk\platform-tools\adb.exe"
 & $adb install -r c:\dev\naaledu-android\app\build\outputs\apk\debug\app-debug.apk
 & $adb shell am start -n com.naaledu.app/.MainActivity
 ```
-Debug demo: Onboarding → "Preview all 6 screens (Demo)" (in-memory data, resets on app restart). Latest debug APK with Leaf-Ledger logo, animated splash, M3 motion & Add Worker Step 5 fix installed on the connected phone (`adb-10BF5408XT007AD-l5kS81`).
+Debug demo: Home → Farm Switcher → "Start or join another farm" → "Preview all 6 screens (Demo)" (in-memory two-farm data, resets on app restart). Latest debug APK with themed farm switcher, studio duotone SVG polish, two-farm isolation, Farm Summary & Complete Worker Profile installed on the connected phone (`adb-10BF5408XT007AD-l5kS81`).

@@ -11,6 +11,7 @@ import com.naaledu.app.domain.engine.OwnerOnlyAction
 import com.naaledu.app.domain.engine.OwnerOnlyException
 import com.naaledu.app.domain.engine.RolePolicy
 import com.naaledu.app.domain.engine.SettlementStateMachine
+import com.naaledu.app.domain.engine.SummaryPeriod
 import com.naaledu.app.domain.model.Attendance
 import com.naaledu.app.domain.model.AttendanceMark
 import com.naaledu.app.domain.model.AttendanceResolution
@@ -44,6 +45,9 @@ import com.naaledu.app.ui.money.MoneyViewModel
 import com.naaledu.app.ui.pay.WeeklyPayViewModel
 import com.naaledu.app.ui.register.RegisterCellState
 import com.naaledu.app.ui.register.WeekRegisterViewModel
+import com.naaledu.app.ui.summary.FarmSummaryViewModel
+import com.naaledu.app.ui.summary.WorkerProfileTab
+import com.naaledu.app.ui.summary.WorkerProfileViewModel
 import com.naaledu.app.ui.workers.WIZARD_STEP_COUNT
 import com.naaledu.app.ui.workers.WorkersGroupsViewModel
 import kotlinx.coroutines.Dispatchers
@@ -143,7 +147,7 @@ class ViewModelsTest {
 
         val state = vm.uiState.value
         assertEquals("Our Farm", state.farmName)
-        assertFalse(state.showFarmSwitcher)
+        assertTrue(state.showFarmSwitcher)
         assertEquals(2, state.presentToday)
         assertEquals(1, state.unresolvedConflictCount)
         assertEquals(100_000L, state.weekSoFarToPayPaise) // Murugan 600 + Lakshmi 400
@@ -517,6 +521,148 @@ class ViewModelsTest {
         assertFalse(regVm.uiState.value.hasGroups)
         assertEquals(listOf<String?>(null), regVm.uiState.value.sections.map { it.groupId })
         assertFalse(wgVm.uiState.value.hasGroups)
+    }
+
+    @Test
+    fun switchingFarms_resetsAllFeatureViewModelTransientState_andIsolatesSummaryData() = runTest {
+        val farmAId = "farm-a"
+        val farmBId = "farm-b"
+        val farmA = Farm(farmAId, "Therku Thotam", Fixtures.AMMA, DayOfWeek.SATURDAY, 1_000L)
+        val farmB = Farm(farmBId, "Vadakku Thotam", Fixtures.APPA, DayOfWeek.SATURDAY, 2_000L)
+        val wA = Worker("w-a1", farmAId, "Murugan", Gender.MAN, groupId = "g-a1", dailyWagePaise = 50_000L)
+        val wB = Worker("w-b1", farmBId, "Karthik", Gender.MAN, groupId = "g-b1", dailyWagePaise = 60_000L)
+        val gA = Group("g-a1", farmAId, "Pudur", GroupColor.VIOLET)
+        val gB = Group("g-b1", farmBId, "North Wells", GroupColor.TEAL)
+        val attA = Attendance(farmAId, "w-a1", Fixtures.SAT, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L)))
+        val attB = Attendance(farmBId, "w-b1", Fixtures.SAT, mapOf(Fixtures.APPA to MemberMark(AttendanceMark.HALF, 2_000L)))
+
+        val memberships = listOf(
+            FarmMembership(farmAId, farmA.name, MemberRole.OWNER, 1_000L),
+            FarmMembership(farmBId, farmB.name, MemberRole.MEMBER, 2_000L),
+        )
+        val initialA = FarmSessionState(
+            authUser = AuthUser(Fixtures.AMMA, "Amma", null),
+            memberships = memberships,
+            membershipsLoaded = true,
+            activeFarmId = farmAId,
+            farm = farmA,
+            members = listOf(Member(Fixtures.AMMA, farmAId, "Amma", MemberRole.OWNER, 1_000L)),
+            groups = listOf(gA),
+            workers = listOf(wA),
+            attendanceWindow = listOf(attA),
+            today = Fixtures.SAT,
+        )
+
+        val session = FakeSessionSource(initialA)
+        val attRepo = FakeAttendanceRepository().apply { allAttendance = listOf(attA, attB) }
+        val moneyRepo = FakeMoneyAndSettlementRepository()
+        val farmRepo = FakeFarmRepository()
+        val photoRepo = FakeWorkerPhotoRepository()
+        val undo = UndoManager()
+
+        val homeVm = HomeViewModel(session)
+        val attVm = DailyAttendanceViewModel(session, attRepo, undo)
+        val moneyVm = MoneyViewModel(session, moneyRepo, undo)
+        val payVm = WeeklyPayViewModel(session, farmRepo, attRepo, moneyRepo)
+        val regVm = WeekRegisterViewModel(session, attRepo)
+        val wgVm = WorkersGroupsViewModel(session, farmRepo, moneyRepo, photoRepo, undo)
+        val summaryVm = FarmSummaryViewModel(session, attRepo, moneyRepo)
+        val profileVm = WorkerProfileViewModel(session, farmRepo, attRepo, moneyRepo, photoRepo)
+        profileVm.initialize("w-a1", SummaryPeriod.ALL_TIME.name)
+        advanceUntilIdle()
+
+        // Mutate transient UI state while on Farm A
+        attVm.tapWorker("w-a1") // creates draft mark
+        moneyVm.selectWorker("w-a1")
+        moneyVm.onDigit(2)
+        moneyVm.onDigit(5)
+        moneyVm.onDigit(0)
+        payVm.prevWeek()
+        regVm.prevWeek()
+        wgVm.updateSearch("Mur")
+        wgVm.openGroupDetail("g-a1")
+        summaryVm.selectPeriod(SummaryPeriod.ALL_TIME)
+        profileVm.selectTab(WorkerProfileTab.WAGE_HISTORY)
+        advanceUntilIdle()
+
+        assertTrue(homeVm.uiState.value.showFarmSwitcher)
+        assertEquals("Therku Thotam", summaryVm.uiState.value.farmName)
+        assertEquals(listOf("Murugan"), summaryVm.uiState.value.summary.workerSummaries.map { it.worker.name })
+        assertEquals("Murugan", profileVm.uiState.value.summary?.worker?.name)
+
+        // Switch to Farm B (where Amma is MEMBER, not OWNER)
+        session.state.value = initialA.copy(
+            activeFarmId = farmBId,
+            farm = farmB,
+            members = listOf(
+                Member(Fixtures.APPA, farmBId, "Senthil", MemberRole.OWNER, 1_000L),
+                Member(Fixtures.AMMA, farmBId, "Amma", MemberRole.MEMBER, 2_000L),
+            ),
+            groups = listOf(gB),
+            workers = listOf(wB),
+            attendanceWindow = listOf(attB),
+        )
+        advanceUntilIdle()
+
+        // Verify ALL transient drafts, filters, dialogs & week offsets reset cleanly on switch
+        assertEquals(AttendanceStep.MARK, attVm.uiState.value.step)
+        assertTrue(attVm.uiState.value.tiles.none { it.worker.id == "w-a1" })
+        assertTrue(attVm.uiState.value.tiles.any { it.worker.id == "w-b1" })
+        assertNull(moneyVm.uiState.value.selectedWorker)
+        assertEquals("", moneyVm.uiState.value.amountDigits)
+        assertEquals(Fixtures.SAT, payVm.uiState.value.week.end)
+        assertEquals(Fixtures.SAT, regVm.uiState.value.week.end)
+        assertEquals("", wgVm.uiState.value.searchQuery)
+        assertNull(wgVm.uiState.value.groupDetail)
+        assertFalse(wgVm.uiState.value.isOwner)
+        assertEquals("Vadakku Thotam", summaryVm.uiState.value.farmName)
+        assertEquals(SummaryPeriod.THIS_WEEK, summaryVm.uiState.value.period)
+        assertEquals(listOf("Karthik"), summaryVm.uiState.value.summary.workerSummaries.map { it.worker.name })
+        assertEquals(1, summaryVm.uiState.value.summary.totalEquivalentHalfUnits)
+        // Worker w-a1 does not exist on Farm B -> profile summary cleared cleanly (no Farm A leak)
+        assertNull(profileVm.uiState.value.summary)
+        assertEquals(WorkerProfileTab.ATTENDANCE, profileVm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun farmSummaryAndWorkerProfileViewModels_periodCarryover_tabs_andOwnerWageGuard() = runTest {
+        val w1 = Worker("w1", Fixtures.FARM, "Murugan", Gender.MAN, groupId = Fixtures.PUDUR, dailyWagePaise = 50_000L)
+        val attOld = Attendance(Fixtures.FARM, "w1", LocalDate.of(2026, 5, 10), mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L)))
+        val attNow = Attendance(Fixtures.FARM, "w1", Fixtures.SAT, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.HALF, 2_000L)))
+
+        val session = baseSession(role = MemberRole.MEMBER, attendance = listOf(attNow))
+        session.state.value = session.state.value.copy(workers = listOf(w1))
+        val attRepo = FakeAttendanceRepository().apply { allAttendance = listOf(attOld, attNow) }
+        val moneyRepo = FakeMoneyAndSettlementRepository()
+        val farmRepo = FakeFarmRepository()
+        val photoRepo = FakeWorkerPhotoRepository()
+
+        val summaryVm = FarmSummaryViewModel(session, attRepo, moneyRepo)
+        advanceUntilIdle()
+        // THIS_WEEK sees only Sat half day (1 half-unit)
+        assertEquals(1, summaryVm.uiState.value.summary.totalEquivalentHalfUnits)
+        summaryVm.selectPeriod(SummaryPeriod.ALL_TIME)
+        advanceUntilIdle()
+        // ALL_TIME sees May full day + Sat half day (3 half-units)
+        assertEquals(3, summaryVm.uiState.value.summary.totalEquivalentHalfUnits)
+
+        val profileVm = WorkerProfileViewModel(session, farmRepo, attRepo, moneyRepo, photoRepo)
+        profileVm.initialize("w1", SummaryPeriod.THIS_WEEK.name)
+        advanceUntilIdle()
+        assertEquals(SummaryPeriod.THIS_WEEK, profileVm.uiState.value.period)
+        assertEquals(1, profileVm.uiState.value.summary?.totalEquivalentHalfUnits)
+
+        profileVm.selectPeriod(SummaryPeriod.ALL_TIME)
+        profileVm.selectTab(WorkerProfileTab.MONEY_PAY)
+        advanceUntilIdle()
+        assertEquals(3, profileVm.uiState.value.summary?.totalEquivalentHalfUnits)
+        assertEquals(WorkerProfileTab.MONEY_PAY, profileVm.uiState.value.selectedTab)
+
+        // Member cannot change daily wage (Owner-only)
+        profileVm.setDailyWage(600L, Fixtures.SAT)
+        advanceUntilIdle()
+        assertEquals(R.string.error_owner_only, profileVm.uiState.value.messageRes)
+        assertTrue(farmRepo.wageEdits.isEmpty())
     }
 
 }

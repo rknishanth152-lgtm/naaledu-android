@@ -140,6 +140,7 @@ fun WorkersGroupsScreen(
     onOpenMoneyForWorker: (String) -> Unit,
     onAddOrJoinFarm: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenWorkerProfile: ((String) -> Unit)? = null,
     viewModel: WorkersGroupsViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(initialTab) {
@@ -154,11 +155,11 @@ fun WorkersGroupsScreen(
     val exitOffsetPx = remember(density) { with(density) { 16.dp.roundToPx() } }
     val context = LocalContext.current
 
-    var showSettingsDialog by remember { mutableStateOf(false) }
-    var showAddGroupDialog by remember { mutableStateOf(false) }
-    var editGroupTarget by remember { mutableStateOf<GroupListItem?>(null) }
-    var deleteGroupTarget by remember { mutableStateOf<GroupListItem?>(null) }
-    var removeMemberTarget by remember { mutableStateOf<Member?>(null) }
+    var showSettingsDialog by remember(uiState.activeFarmId) { mutableStateOf(false) }
+    var showAddGroupDialog by remember(uiState.activeFarmId) { mutableStateOf(false) }
+    var editGroupTarget by remember(uiState.activeFarmId) { mutableStateOf<GroupListItem?>(null) }
+    var deleteGroupTarget by remember(uiState.activeFarmId) { mutableStateOf<GroupListItem?>(null) }
+    var removeMemberTarget by remember(uiState.activeFarmId) { mutableStateOf<Member?>(null) }
 
     // Camera + Photo Picker launchers shared by Add Worker Wizard & Worker Detail
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -338,6 +339,14 @@ fun WorkersGroupsScreen(
                             haptics.confirm()
                             viewModel.assignWorkersToGroup(detail.group.id, workerIds)
                         },
+                        onOpenWorker = { workerId ->
+                            haptics.segmentTick()
+                            if (onOpenWorkerProfile != null) {
+                                onOpenWorkerProfile(workerId)
+                            } else {
+                                viewModel.openWorkerDetail(workerId)
+                            }
+                        },
                     )
                 }
             }
@@ -491,7 +500,11 @@ fun WorkersGroupsScreen(
                                 onSearchChange = viewModel::updateSearch,
                                 onOpenWorker = { workerId ->
                                     haptics.segmentTick()
-                                    viewModel.openWorkerDetail(workerId)
+                                    if (onOpenWorkerProfile != null) {
+                                        onOpenWorkerProfile(workerId)
+                                    } else {
+                                        viewModel.openWorkerDetail(workerId)
+                                    }
                                 },
                             )
                             1 -> GroupsTabContent(

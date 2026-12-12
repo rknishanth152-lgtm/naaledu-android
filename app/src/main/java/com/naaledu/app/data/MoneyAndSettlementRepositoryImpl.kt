@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.naaledu.app.data.mapper.FirestoreMappers
 import com.naaledu.app.domain.engine.DuplicateMoneyDetector
 import com.naaledu.app.domain.engine.MoneyEntryDraft
@@ -87,13 +88,19 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
         start: LocalDate,
         end: LocalDate,
     ): Result<List<MoneyEntry>> = runCatching {
-        val snap = firestore.collection("farms")
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.allMoneyFor(farmId)
+                .filter { !it.date.isBefore(start) && !it.date.isAfter(end) }
+        }
+        val query = firestore.collection("farms")
             .document(farmId)
             .collection("moneyEntries")
             .whereGreaterThanOrEqualTo("date", start.toString())
             .whereLessThanOrEqualTo("date", end.toString())
-            .get()
-            .awaitResult()
+        val source = if (firestoreConfig.isOnline()) Source.DEFAULT else Source.CACHE
+        val snap = runCatching { query.get(source).awaitResult() }
+            .recoverCatching { query.get(Source.CACHE).awaitResult() }
+            .getOrThrow()
         snap.documents.mapNotNull { FirestoreMappers.toMoneyEntry(it, farmId) }
     }
 
@@ -102,13 +109,47 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
         start: LocalDate,
         end: LocalDate,
     ): Result<List<Settlement>> = runCatching {
-        val snap = firestore.collection("farms")
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.allSettlementsFor(farmId)
+                .filter { !it.weekEnd.isBefore(start) && !it.weekEnd.isAfter(end) }
+        }
+        val query = firestore.collection("farms")
             .document(farmId)
             .collection("settlements")
             .whereGreaterThanOrEqualTo("weekEnd", start.toString())
             .whereLessThanOrEqualTo("weekEnd", end.toString())
-            .get()
-            .awaitResult()
+        val source = if (firestoreConfig.isOnline()) Source.DEFAULT else Source.CACHE
+        val snap = runCatching { query.get(source).awaitResult() }
+            .recoverCatching { query.get(Source.CACHE).awaitResult() }
+            .getOrThrow()
+        snap.documents.mapNotNull { FirestoreMappers.toSettlement(it, farmId) }
+    }
+
+    override suspend fun fetchAllMoneyEntries(farmId: String): Result<List<MoneyEntry>> = runCatching {
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.allMoneyFor(farmId)
+        }
+        val col = firestore.collection("farms")
+            .document(farmId)
+            .collection("moneyEntries")
+        val source = if (firestoreConfig.isOnline()) Source.DEFAULT else Source.CACHE
+        val snap = runCatching { col.get(source).awaitResult() }
+            .recoverCatching { col.get(Source.CACHE).awaitResult() }
+            .getOrThrow()
+        snap.documents.mapNotNull { FirestoreMappers.toMoneyEntry(it, farmId) }
+    }
+
+    override suspend fun fetchAllSettlements(farmId: String): Result<List<Settlement>> = runCatching {
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.allSettlementsFor(farmId)
+        }
+        val col = firestore.collection("farms")
+            .document(farmId)
+            .collection("settlements")
+        val source = if (firestoreConfig.isOnline()) Source.DEFAULT else Source.CACHE
+        val snap = runCatching { col.get(source).awaitResult() }
+            .recoverCatching { col.get(Source.CACHE).awaitResult() }
+            .getOrThrow()
         snap.documents.mapNotNull { FirestoreMappers.toSettlement(it, farmId) }
     }
 

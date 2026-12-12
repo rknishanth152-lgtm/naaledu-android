@@ -26,6 +26,8 @@ object NaaleduIcons {
     val SyncOk: ImageVector @Composable get() = res(R.drawable.ic_sync_ok)
     val SyncPending: ImageVector @Composable get() = res(R.drawable.ic_sync_pending)
     val Book: ImageVector @Composable get() = res(R.drawable.ic_notebook_register)
+    val Summary: ImageVector @Composable get() = res(R.drawable.ic_farm_summary)
+    val Farm: ImageVector @Composable get() = res(R.drawable.ic_farm_badge)
 
     // Utility glyphs (same stroke language)
     val Plus: ImageVector @Composable get() = res(R.drawable.ic_plus)

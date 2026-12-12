@@ -45,8 +45,10 @@ internal class FakeSessionSource(initial: FarmSessionState) : FarmSessionSource 
 
 internal class FakeAttendanceRepository : AttendanceRepository {
     var lastSavedMarks: Map<String, AttendanceMark> = emptyMap()
+    var allAttendance: List<Attendance> = emptyList()
     override fun observeAttendanceWindow(farmId: String, windowStart: LocalDate): Flow<List<Attendance>> = emptyFlow()
     override suspend fun fetchAttendanceRange(farmId: String, start: LocalDate, end: LocalDate) = Result.success(emptyList<Attendance>())
+    override suspend fun fetchAllAttendance(farmId: String) = Result.success(allAttendance.filter { it.farmId == farmId })
     override suspend fun saveDailyMarks(farmId: String, date: LocalDate, uid: String, marksByWorker: Map<String, AttendanceMark>, nowEpochMs: Long): Result<Unit> {
         lastSavedMarks = marksByWorker
         return Result.success(Unit)
@@ -58,11 +60,15 @@ internal class FakeAttendanceRepository : AttendanceRepository {
 internal class FakeMoneyAndSettlementRepository : MoneyAndSettlementRepository {
     val addedEntries = mutableListOf<MoneyEntry>()
     val paidSettlements = mutableListOf<Settlement>()
+    var allMoney: List<MoneyEntry> = emptyList()
+    var allSettlements: List<Settlement> = emptyList()
 
     override fun observeMoneyWindow(farmId: String, windowStart: LocalDate): Flow<List<MoneyEntry>> = emptyFlow()
     override fun observeSettlementsWindow(farmId: String, windowStart: LocalDate): Flow<List<Settlement>> = emptyFlow()
     override suspend fun fetchMoneyRange(farmId: String, start: LocalDate, end: LocalDate) = Result.success(emptyList<MoneyEntry>())
     override suspend fun fetchSettlementsRange(farmId: String, start: LocalDate, end: LocalDate) = Result.success(emptyList<Settlement>())
+    override suspend fun fetchAllMoneyEntries(farmId: String) = Result.success(allMoney.filter { it.farmId == farmId })
+    override suspend fun fetchAllSettlements(farmId: String) = Result.success(allSettlements.filter { it.farmId == farmId })
     override suspend fun fetchWorkerMoneyHistory(farmId: String, workerId: String, limit: Long) = Result.success(emptyList<MoneyEntry>())
     override suspend fun addMoneyEntry(entry: MoneyEntry): Result<MoneyEntry> {
         val saved = entry.copy(id = "saved-${addedEntries.size + 1}")

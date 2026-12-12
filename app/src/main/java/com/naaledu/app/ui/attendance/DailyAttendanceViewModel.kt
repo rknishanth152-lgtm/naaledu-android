@@ -94,11 +94,27 @@ class DailyAttendanceViewModel @Inject constructor(
     private var draftMarks: MutableMap<String, AttendanceMark> = mutableMapOf()
     private var hasUnsavedDraft: Boolean = false
     private var initializedKey: String? = null
+    private var observedFarmId: String? = null
     private var extraFetchedAttendance: List<Attendance> = emptyList()
 
     init {
         viewModelScope.launch {
             sessionSource.state.collect { session ->
+                if (observedFarmId != null && observedFarmId != session.activeFarmId) {
+                    draftMarks.clear()
+                    hasUnsavedDraft = false
+                    extraFetchedAttendance = emptyList()
+                    _uiState.update {
+                        it.copy(
+                            step = AttendanceStep.MARK,
+                            selectedDate = session.today,
+                            activeMode = AttendanceMark.PRESENT,
+                            noticeRes = null,
+                            lockedWorkerAlertName = null,
+                        )
+                    }
+                }
+                observedFarmId = session.activeFarmId
                 rebuildState(session)
             }
         }

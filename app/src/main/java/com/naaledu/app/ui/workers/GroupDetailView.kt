@@ -7,6 +7,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +83,7 @@ internal fun GroupDetailView(
     onEditGroup: (GroupListItem) -> Unit,
     onRemoveWorker: (String) -> Unit,
     onAssignWorkers: (List<String>) -> Unit,
+    onOpenWorker: (String) -> Unit = {},
 ) {
     var showAddWorkersPicker by remember(detail.group.id) { mutableStateOf(false) }
     val reduceMotion = LocalReducedMotion.current
@@ -124,6 +126,7 @@ internal fun GroupDetailView(
                 onBack = onBack,
                 onEditGroup = onEditGroup,
                 onRemoveWorker = onRemoveWorker,
+                onOpenWorker = onOpenWorker,
                 onOpenAddWorkers = {
                     haptics.segmentTick()
                     showAddWorkersPicker = true
@@ -141,6 +144,7 @@ private fun GroupDetailMainContent(
     onBack: () -> Unit,
     onEditGroup: (GroupListItem) -> Unit,
     onRemoveWorker: (String) -> Unit,
+    onOpenWorker: (String) -> Unit,
     onOpenAddWorkers: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -317,40 +321,51 @@ private fun GroupDetailMainContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            WorkerAvatar(
-                                name = item.worker.name,
-                                groupColor = groupAccent,
-                                contentDescription = stringResource(R.string.worker_photo_cd, item.worker.name),
-                                photoFile = item.photoFile,
-                                size = 52.dp,
-                                faded = isInactive,
-                                square = true,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = MinTouchTarget)
+                                    .clip(NaaleduShape.Key)
+                                    .clickable(role = Role.Button) { onOpenWorker(item.worker.id) }
+                                    .padding(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(
-                                    text = item.worker.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NaaleduColors.InkPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                WorkerAvatar(
+                                    name = item.worker.name,
+                                    groupColor = groupAccent,
+                                    contentDescription = stringResource(R.string.worker_photo_cd, item.worker.name),
+                                    photoFile = item.photoFile,
+                                    size = 52.dp,
+                                    faded = isInactive,
+                                    square = true,
                                 )
-                                item.currentDailyWagePaise?.let { wage ->
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
                                     Text(
-                                        text = RupeeFormatter.format(wage),
-                                        style = NaaleduTheme.type.numericLabel,
-                                        color = NaaleduColors.InkSecondary,
+                                        text = item.worker.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NaaleduColors.InkPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                }
-                                if (isInactive) {
-                                    StateBadge(SemanticState.ABSENT, stringResource(R.string.state_not_coming))
+                                    item.currentDailyWagePaise?.let { wage ->
+                                        Text(
+                                            text = RupeeFormatter.format(wage),
+                                            style = NaaleduTheme.type.numericLabel,
+                                            color = NaaleduColors.InkSecondary,
+                                        )
+                                    }
+                                    if (isInactive) {
+                                        StateBadge(SemanticState.ABSENT, stringResource(R.string.state_not_coming))
+                                    }
                                 }
                             }
                             OutlinedButton(

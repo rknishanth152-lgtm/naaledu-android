@@ -62,10 +62,16 @@ class WeekRegisterViewModel @Inject constructor(
     private var selectedWeekOverride: WeekPeriod? = null
     private var extraAttendance: List<Attendance> = emptyList()
     private var initializedKey: String? = null
+    private var observedFarmId: String? = null
 
     init {
         viewModelScope.launch {
             sessionSource.state.collect { session ->
+                if (observedFarmId != null && observedFarmId != session.activeFarmId) {
+                    selectedWeekOverride = null
+                    extraAttendance = emptyList()
+                }
+                observedFarmId = session.activeFarmId
                 rebuildState(session)
             }
         }

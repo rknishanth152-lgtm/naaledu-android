@@ -91,6 +91,13 @@ class FirestoreConfig @Inject constructor(
         recomputeSyncStatus()
     }
 
+    /** Clears active-farm snapshot metadata & member names while keeping user-level membership state. */
+    fun clearFarmSources() {
+        pendingBySource.keys.removeAll { !it.startsWith("memberships:") }
+        otherMemberNames = emptyList()
+        recomputeSyncStatus()
+    }
+
     fun updateFarmMembers(members: List<Member>, currentUid: String?) {
         otherMemberNames = members
             .filter { it.uid != currentUid }

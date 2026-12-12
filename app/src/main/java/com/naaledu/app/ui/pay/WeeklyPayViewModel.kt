@@ -82,6 +82,7 @@ data class UnmarkPaidPreview(
 )
 
 data class WeeklyPayUiState(
+    val activeFarmId: String? = null,
     val week: WeekPeriod = WeekPeriodCalculator.defaultPeriodContaining(LocalDate.now()),
     val isCurrentWeek: Boolean = true,
     val canGoNextWeek: Boolean = false,
@@ -114,10 +115,28 @@ class WeeklyPayViewModel @Inject constructor(
     private var extraMoney: List<MoneyEntry> = emptyList()
     private var extraSettlements: List<Settlement> = emptyList()
     private var initializedWeekIso: String? = null
+    private var observedFarmId: String? = null
 
     init {
         viewModelScope.launch {
             sessionSource.state.collect { session ->
+                if (observedFarmId != null && observedFarmId != session.activeFarmId) {
+                    selectedWeekOverride = null
+                    draftAdjustments.clear()
+                    extraAttendance = emptyList()
+                    extraMoney = emptyList()
+                    extraSettlements = emptyList()
+                    _uiState.update {
+                        it.copy(
+                            activeFarmId = session.activeFarmId,
+                            unmarkPreview = null,
+                            messageRes = null,
+                            messageArg = null,
+                            busyWorkerId = null,
+                        )
+                    }
+                }
+                observedFarmId = session.activeFarmId
                 rebuildState(session)
             }
         }
@@ -452,6 +471,7 @@ class WeeklyPayViewModel @Inject constructor(
 
         _uiState.update {
             it.copy(
+                activeFarmId = session.activeFarmId,
                 week = week,
                 isCurrentWeek = isCurrent,
                 canGoNextWeek = canGoNext,

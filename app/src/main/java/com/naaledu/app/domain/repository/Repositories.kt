@@ -156,6 +156,7 @@ interface FarmRepository {
 interface AttendanceRepository {
     fun observeAttendanceWindow(farmId: String, windowStart: LocalDate): Flow<List<Attendance>>
     suspend fun fetchAttendanceRange(farmId: String, start: LocalDate, end: LocalDate): Result<List<Attendance>>
+    suspend fun fetchAllAttendance(farmId: String): Result<List<Attendance>>
 
     suspend fun saveDailyMarks(
         farmId: String,
@@ -181,6 +182,8 @@ interface MoneyAndSettlementRepository {
 
     suspend fun fetchMoneyRange(farmId: String, start: LocalDate, end: LocalDate): Result<List<MoneyEntry>>
     suspend fun fetchSettlementsRange(farmId: String, start: LocalDate, end: LocalDate): Result<List<Settlement>>
+    suspend fun fetchAllMoneyEntries(farmId: String): Result<List<MoneyEntry>>
+    suspend fun fetchAllSettlements(farmId: String): Result<List<Settlement>>
     suspend fun fetchWorkerMoneyHistory(farmId: String, workerId: String, limit: Long = 50L): Result<List<MoneyEntry>>
 
     suspend fun addMoneyEntry(entry: MoneyEntry): Result<MoneyEntry>

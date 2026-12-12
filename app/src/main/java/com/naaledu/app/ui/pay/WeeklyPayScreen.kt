@@ -100,10 +100,10 @@ fun WeeklyPayScreen(
     val haptics = rememberFarmHaptics()
     val reduceMotion = rememberReduceMotion()
 
-    var expandedWorkerIds by remember { mutableStateOf(emptySet<String>()) }
-    var showSettleTodayConfirm by remember { mutableStateOf(false) }
-    var changeFinalTarget by remember { mutableStateOf<WeeklyPayWorkerItem?>(null) }
-    var writeOffTarget by remember { mutableStateOf<WeeklyPayWorkerItem?>(null) }
+    var expandedWorkerIds by remember(uiState.activeFarmId) { mutableStateOf(emptySet<String>()) }
+    var showSettleTodayConfirm by remember(uiState.activeFarmId) { mutableStateOf(false) }
+    var changeFinalTarget by remember(uiState.activeFarmId) { mutableStateOf<WeeklyPayWorkerItem?>(null) }
+    var writeOffTarget by remember(uiState.activeFarmId) { mutableStateOf<WeeklyPayWorkerItem?>(null) }
 
     Scaffold(
         containerColor = NaaleduColors.PaperCanvas,

@@ -371,4 +371,55 @@
         <item quantity="one">Delete \"%1$s\"? Its %2$d worker will move to Ungrouped. Their wage and records are kept.</item>
         <item quantity="other">Delete \"%1$s\"? Its %2$d workers will move to Ungrouped. Their wages and records are kept.</item>
     </plurals>
+
+    <!-- Themed My Farms Switcher -->
+    <string name="farm_switcher_title">My Farms</string>
+    <string name="farm_switcher_active">Active</string>
+    <string name="farm_switcher_add_or_join">Start or join another farm</string>
+    <string name="farm_switcher_open_cd">Switch farm or add another farm</string>
+    <plurals name="farm_switcher_count">
+        <item quantity="one">%1$d farm</item>
+        <item quantity="other">%1$d farms</item>
+    </plurals>
+
+    <!-- Farm Summary & Complete Worker Profile -->
+    <string name="summary_title">Farm Summary</string>
+    <string name="summary_home_subtitle">Days worked, cash paid &amp; full history</string>
+    <string name="summary_period_week">This week</string>
+    <string name="summary_period_month">This month</string>
+    <string name="summary_period_all">All time</string>
+    <string name="summary_cash_paid">Cash paid</string>
+    <string name="summary_pending_balance">Pending</string>
+    <string name="summary_worker_days">Worker days</string>
+    <string name="summary_workers_active_inactive">%1$d active · %2$d inactive</string>
+    <string name="summary_workers_active_only">%1$d active</string>
+    <string name="summary_days_detail">%1$d full · %2$d half</string>
+    <string name="summary_earned">Earned</string>
+    <string name="summary_wages">Wages</string>
+    <string name="summary_groups_title">By group</string>
+    <string name="summary_workers_title">All workers</string>
+    <string name="summary_empty">No records in this period yet.</string>
+    <string name="summary_days_short">%1$s days</string>
+    <string name="summary_paid_short">Paid %1$s</string>
+    <string name="summary_pending_short">%1$s due</string>
+    <string name="summary_conflicts_badge">%1$d conflict</string>
+    <string name="profile_daily_rate">%1$s / day</string>
+    <string name="profile_first_worked">First worked: %1$s</string>
+    <string name="profile_last_worked">Last worked: %1$s</string>
+    <string name="profile_not_worked_yet">No attendance recorded yet</string>
+    <string name="profile_total_days_worked">Total days worked</string>
+    <string name="profile_total_earned">Total earned</string>
+    <string name="profile_total_paid">Total paid</string>
+    <string name="profile_pending_unpaid">Pending</string>
+    <string name="profile_tab_attendance">Attendance</string>
+    <string name="profile_tab_money_pay">Money &amp; Pay</string>
+    <string name="profile_tab_wage_history">Wage history</string>
+    <string name="profile_empty_attendance">No worked days in this period.</string>
+    <string name="profile_empty_money_pay">No settlements or money entries in this period.</string>
+    <string name="profile_empty_wage_history">No wage history recorded yet.</string>
+    <string name="profile_settlements_section">Weekly settlements</string>
+    <string name="profile_money_entries_section">Extra, Cut &amp; Advance</string>
+    <string name="profile_settlement_voided">Voided</string>
+    <string name="profile_effective_from">From %1$s</string>
+    <string name="profile_active_pill">Active</string>
 </resources>

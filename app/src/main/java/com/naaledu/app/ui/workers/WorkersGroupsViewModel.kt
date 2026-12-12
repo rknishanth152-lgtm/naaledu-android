@@ -103,6 +103,7 @@ data class InviteDisplayState(
 )
 
 data class WorkersGroupsUiState(
+    val activeFarmId: String? = null,
     val selectedTab: Int = 0, // 0=Workers, 1=Groups, 2=Family phones
     val searchQuery: String = "",
     val activeWorkers: List<WorkerCardItem> = emptyList(),
@@ -141,10 +142,28 @@ class WorkersGroupsViewModel @Inject constructor(
     private var selectedGroupDetailId: String? = null
     private var fetchedWorkerHistory: List<MoneyEntry> = emptyList()
     private var initializedTab: Int? = null
+    private var observedFarmId: String? = null
 
     init {
         viewModelScope.launch {
             sessionSource.state.collect { session ->
+                if (observedFarmId != null && observedFarmId != session.activeFarmId) {
+                    selectedWorkerDetailId = null
+                    selectedGroupDetailId = null
+                    fetchedWorkerHistory = emptyList()
+                    _uiState.update {
+                        it.copy(
+                            activeFarmId = session.activeFarmId,
+                            searchQuery = "",
+                            workerDetail = null,
+                            groupDetail = null,
+                            wizard = null,
+                            inviteDisplay = null,
+                            messageRes = null,
+                        )
+                    }
+                }
+                observedFarmId = session.activeFarmId
                 rebuildState(session)
             }
         }
@@ -715,6 +734,7 @@ class WorkersGroupsViewModel @Inject constructor(
 
         _uiState.update {
             it.copy(
+                activeFarmId = session.activeFarmId,
                 activeWorkers = activeCards,
                 activeWorkerSections = activeSections,
                 notComingWorkers = notComingCards,

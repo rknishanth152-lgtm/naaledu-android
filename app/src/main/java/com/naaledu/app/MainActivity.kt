@@ -65,6 +65,8 @@ import com.naaledu.app.ui.navigation.NaaleduRoute
 import com.naaledu.app.ui.onboarding.OnboardingScreen
 import com.naaledu.app.ui.pay.WeeklyPayScreen
 import com.naaledu.app.ui.register.WeekRegisterScreen
+import com.naaledu.app.ui.summary.FarmSummaryScreen
+import com.naaledu.app.ui.summary.WorkerProfileScreen
 import com.naaledu.app.ui.workers.WorkersGroupsScreen
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -260,6 +262,12 @@ class MainActivity : ComponentActivity() {
                                                 onOpenWorkers = {
                                                     pushRoute(NaaleduRoute.WorkersAndGroups())
                                                 },
+                                                onAddOrJoinFarm = {
+                                                    pushRoute(NaaleduRoute.Onboarding(allowBackToHome = true))
+                                                },
+                                                onOpenFarmSummary = {
+                                                    pushRoute(NaaleduRoute.FarmSummary)
+                                                },
                                             )
                                         }
 
@@ -326,10 +334,40 @@ class MainActivity : ComponentActivity() {
                                                 onOpenMoneyForWorker = { workerId ->
                                                     pushRoute(NaaleduRoute.GiveCutMoney(preselectedWorkerId = workerId))
                                                 },
+                                                onOpenWorkerProfile = { workerId ->
+                                                    pushRoute(NaaleduRoute.WorkerProfile(workerId = workerId))
+                                                },
                                                 onAddOrJoinFarm = {
                                                     pushRoute(NaaleduRoute.Onboarding(allowBackToHome = true))
                                                 },
                                                 onSignOut = appViewModel::signOut,
+                                            )
+                                        }
+
+                                        entry<NaaleduRoute.FarmSummary> {
+                                            FarmSummaryScreen(
+                                                language = language,
+                                                onBackHome = ::navigateBackHome,
+                                                onOpenWorkerProfile = { workerId, periodName ->
+                                                    pushRoute(
+                                                        NaaleduRoute.WorkerProfile(
+                                                            workerId = workerId,
+                                                            initialPeriodName = periodName,
+                                                        ),
+                                                    )
+                                                },
+                                            )
+                                        }
+
+                                        entry<NaaleduRoute.WorkerProfile> { route ->
+                                            WorkerProfileScreen(
+                                                workerId = route.workerId,
+                                                initialPeriodName = route.initialPeriodName,
+                                                language = language,
+                                                onBack = ::navigateBackHome,
+                                                onOpenMoneyForWorker = { workerId ->
+                                                    pushRoute(NaaleduRoute.GiveCutMoney(preselectedWorkerId = workerId))
+                                                },
                                             )
                                         }
                                     },

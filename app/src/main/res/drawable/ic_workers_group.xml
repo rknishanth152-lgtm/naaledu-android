@@ -1,36 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Naaledu glyph set: 24dp grid, 2.2dp rounded strokes. Tinted at runtime. -->
+<!-- Naaledu Studio Duotone: Balanced two-worker group mark (24dp grid, 1.9dp stroke). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Primary worker head -->
     <path
-        android:fillColor="#00000000"
+        android:fillAlpha="0.16"
+        android:fillColor="@color/icon_ink"
+        android:pathData="M9.3,4.5A3.1,3.1 0 1,1 9.3,10.7A3.1,3.1 0 1,1 9.3,4.5Z"
         android:strokeColor="@color/icon_ink"
-        android:strokeWidth="2.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M9,5.3a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z" />
+        android:strokeWidth="1.9" />
+    <!-- Primary worker shoulders (soft duotone body + crisp arch) -->
+    <path
+        android:fillAlpha="0.16"
+        android:fillColor="@color/icon_ink"
+        android:pathData="M3.4,19.5C3.9,15.8 6.3,13.9 9.3,13.9C12.3,13.9 14.7,15.8 15.2,19.5Z" />
     <path
         android:fillColor="#00000000"
+        android:pathData="M3.4,19.5C3.9,15.8 6.3,13.9 9.3,13.9C12.3,13.9 14.7,15.8 15.2,19.5"
         android:strokeColor="@color/icon_ink"
-        android:strokeWidth="2.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M3.2,19.5c0.5,-3.3 2.8,-5.2 5.8,-5.2s5.3,1.9 5.8,5.2" />
+        android:strokeWidth="1.9" />
+    <!-- Companion worker head -->
+    <path
+        android:fillAlpha="0.14"
+        android:fillColor="@color/icon_ink"
+        android:pathData="M16.1,5.9A2.35,2.35 0 1,1 16.1,10.6A2.35,2.35 0 1,1 16.1,5.9Z"
+        android:strokeColor="@color/icon_ink"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <!-- Companion worker shoulder curve -->
     <path
         android:fillColor="#00000000"
+        android:pathData="M16.0,14.2C18.3,14.5 20.1,16.2 20.6,19.2"
         android:strokeColor="@color/icon_ink"
-        android:strokeWidth="2.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M15.6,5.6a2.6,2.6 0 1,1 0,5.2" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="@color/icon_ink"
-        android:strokeWidth="2.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M16.8,14.4c2.1,0.4 3.6,2.1 4,5.1" />
+        android:strokeWidth="1.75" />
 </vector>

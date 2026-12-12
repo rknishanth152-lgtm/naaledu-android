@@ -3,6 +3,7 @@ package com.naaledu.app.data
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.naaledu.app.data.mapper.FirestoreMappers
 import com.naaledu.app.domain.engine.ConflictResolver
 import com.naaledu.app.domain.model.Attendance
@@ -57,13 +58,33 @@ class AttendanceRepositoryImpl @Inject constructor(
         start: LocalDate,
         end: LocalDate,
     ): Result<List<Attendance>> = runCatching {
-        val snap = firestore.collection("farms")
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.allAttendanceFor(farmId)
+                .filter { !it.date.isBefore(start) && !it.date.isAfter(end) }
+        }
+        val query = firestore.collection("farms")
             .document(farmId)
             .collection("attendance")
             .whereGreaterThanOrEqualTo("date", start.toString())
             .whereLessThanOrEqualTo("date", end.toString())
-            .get()
-            .awaitResult()
+        val source = if (firestoreConfig.isOnline()) Source.DEFAULT else Source.CACHE
+        val snap = runCatching { query.get(source).awaitResult() }
+            .recoverCatching { query.get(Source.CACHE).awaitResult() }
+            .getOrThrow()
+        snap.documents.mapNotNull { FirestoreMappers.toAttendance(it, farmId) }
+    }
+
+    override suspend fun fetchAllAttendance(farmId: String): Result<List<Attendance>> = runCatching {
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.allAttendanceFor(farmId)
+        }
+        val col = firestore.collection("farms")
+            .document(farmId)
+            .collection("attendance")
+        val source = if (firestoreConfig.isOnline()) Source.DEFAULT else Source.CACHE
+        val snap = runCatching { col.get(source).awaitResult() }
+            .recoverCatching { col.get(Source.CACHE).awaitResult() }
+            .getOrThrow()
         snap.documents.mapNotNull { FirestoreMappers.toAttendance(it, farmId) }
     }
 

@@ -780,3 +780,68 @@ describe('Optional worker groupId & group assignment', () => {
     await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'workers', W1)), { groupId: null }));
   });
 });
+
+// =================================================================== 10. Mixed-role two-farm isolation
+
+describe('Two-farm mixed-role isolation (Son = OWNER of Farm A & MEMBER of Farm B)', () => {
+  const WB1 = 'wb1';
+  const WB2 = 'wb2';
+  const GB1 = 'gb1';
+  const SETTLE_B = `${WEEK_START}_${WEEK_END}_${WB1}`;
+
+  beforeEach(async () => {
+    // Give Son a MEMBER role on Farm B while keeping Son as OWNER of Farm A.
+    await seed(async (db) => {
+      await setDoc(doc(db, farmPath(FARM_B, 'members', SON)), memberDoc(FARM_B, SON, 'MEMBER'));
+      await setDoc(doc(db, `users/${SON}/memberships/${FARM_B}`), membershipDoc(FARM_B, 'MEMBER'));
+      await setDoc(doc(db, farmPath(FARM_B, 'groups', GB1)), groupDoc(FARM_B, GB1));
+      await setDoc(doc(db, farmPath(FARM_B, 'workers', WB1)), workerDoc(FARM_B, WB1, 50000, GB1));
+      await setDoc(doc(db, farmPath(FARM_B, 'settlements', SETTLE_B)), settlementDoc(FARM_B, WB1, 'PAID', UNCLE));
+      await setDoc(doc(db, farmPath(FARM_B, 'workerLocks', WB1)), {
+        farmId: FARM_B, workerId: WB1, lockedDates: { [LOCKED_DATE]: SETTLE_B }, updatedAtEpochMs: 1000,
+      });
+    });
+  });
+
+  it('Son CAN perform Owner actions on Farm A (create group, change wage, void settlement)', async () => {
+    await assertSucceeds(setDoc(doc(son(), farmPath(FARM_A, 'groups', 'gNew')), groupDoc(FARM_A, 'gNew')));
+    await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_A, 'workers', W1)), { dailyWagePaise: 62000 }));
+    await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID)), { status: 'VOIDED' }));
+  });
+
+  it('Son CANNOT use Farm A Owner privileges to create or edit groups on Farm B', async () => {
+    await assertFails(setDoc(doc(son(), farmPath(FARM_B, 'groups', 'gNewB')), groupDoc(FARM_B, 'gNewB')));
+    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'groups', GB1)), { name: 'Hijacked' }));
+  });
+
+  it('Son CANNOT change dailyWagePaise or append post-creation workerWageHistory on Farm B', async () => {
+    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'workers', WB1)), { dailyWagePaise: 99000 }));
+    await assertFails(setDoc(doc(son(), farmPath(FARM_B, 'workerWageHistory', wageHistoryId(WB1, OPEN_DATE))),
+      wageHistoryDoc(FARM_B, WB1, 99000, OPEN_DATE)));
+  });
+
+  it('Son CANNOT void a paid settlement, unlock workerLocks, or remove members on Farm B', async () => {
+    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'settlements', SETTLE_B)), { status: 'VOIDED' }));
+    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'workerLocks', WB1)), {
+      lockedDates: {}, updatedAtEpochMs: 2000,
+    }));
+    await assertFails(deleteDoc(doc(son(), farmPath(FARM_B, 'members', UNCLE))));
+  });
+
+  it('Son CAN still perform normal Member actions on Farm B (mark attendance, add money, add worker with starting wage)', async () => {
+    const db = son();
+    await assertSucceeds(setDoc(doc(db, farmPath(FARM_B, 'attendance', `${OPEN_DATE}_${WB1}`)), {
+      farmId: FARM_B, workerId: WB1, date: OPEN_DATE,
+      marks: { [SON]: { mark: 'PRESENT', atEpochMs: 5000 } },
+    }));
+    await assertSucceeds(setDoc(doc(db, farmPath(FARM_B, 'moneyEntries', 'mb-new')), {
+      id: 'mb-new', farmId: FARM_B, workerId: WB1, date: OPEN_DATE, type: 'EXTRA',
+      amountPaise: 10000, reason: 'BONUS', note: null, addedByUid: SON, addedAtEpochMs: 5000, deleted: false,
+    }));
+    const b = writeBatch(db);
+    b.set(doc(db, farmPath(FARM_B, 'workers', WB2)), workerDoc(FARM_B, WB2, 48000, null));
+    b.set(doc(db, farmPath(FARM_B, 'workerWageHistory', wageHistoryId(WB2, OPEN_DATE))),
+      wageHistoryDoc(FARM_B, WB2, 48000, OPEN_DATE));
+    await assertSucceeds(b.commit());
+  });
+});

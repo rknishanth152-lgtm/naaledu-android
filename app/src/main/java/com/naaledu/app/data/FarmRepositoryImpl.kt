@@ -194,6 +194,9 @@ class FarmRepositoryImpl @Inject constructor(
         val cleanOwnerName = ownerDisplayName.trim()
         require(cleanFarmName.isNotEmpty()) { "Farm name is required" }
         require(cleanOwnerName.isNotEmpty()) { "Owner name is required" }
+        if (demoSandbox.isActive.value) {
+            return@runCatching demoSandbox.addDemoFarm(cleanFarmName, cleanOwnerName)
+        }
 
         val now = System.currentTimeMillis()
         val farmRef = firestore.collection("farms").document()

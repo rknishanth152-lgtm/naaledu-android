@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -51,9 +52,17 @@ import com.naaledu.app.domain.model.GroupColor
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MemberMark
 import com.naaledu.app.domain.model.MemberRole
+import com.naaledu.app.domain.model.MoneyEntry
+import com.naaledu.app.domain.model.MoneyReason
+import com.naaledu.app.domain.model.MoneyType
+import com.naaledu.app.domain.model.Settlement
+import com.naaledu.app.domain.model.SettlementStatus
 import com.naaledu.app.domain.model.Worker
+import com.naaledu.app.domain.model.WorkerWageHistory
 import com.naaledu.app.domain.repository.AuthUser
 import com.naaledu.app.domain.repository.FarmMembership
+import com.naaledu.app.domain.engine.SummaryCalculator
+import com.naaledu.app.domain.engine.SummaryPeriod
 import com.naaledu.app.ui.attendance.DailyAttendanceScreen
 import com.naaledu.app.ui.attendance.DailyAttendanceViewModel
 import com.naaledu.app.ui.common.UndoManager
@@ -66,6 +75,11 @@ import com.naaledu.app.ui.pay.WeeklyPayScreen
 import com.naaledu.app.ui.pay.WeeklyPayViewModel
 import com.naaledu.app.ui.register.WeekRegisterScreen
 import com.naaledu.app.ui.register.WeekRegisterViewModel
+import com.naaledu.app.ui.summary.FarmSummaryContent
+import com.naaledu.app.ui.summary.FarmSummaryUiState
+import com.naaledu.app.ui.summary.WorkerProfileContent
+import com.naaledu.app.ui.summary.WorkerProfileTab
+import com.naaledu.app.ui.summary.WorkerProfileUiState
 import com.naaledu.app.ui.workers.WorkersGroupsScreen
 import com.naaledu.app.ui.workers.WorkersGroupsViewModel
 import org.junit.Assert.assertEquals
@@ -656,5 +670,203 @@ class NaaleduA11yUiTest {
         assertEquals(null, added.groupId)
         assertEquals(40_000L, added.dailyWagePaise)
         assertEquals(null, vm.uiState.value.wizard)
+    }
+
+    @Test
+    fun homeScreen_singleFarm_switcherAlwaysTappable_noCollisionWithLanguagePill_andOpensMyFarmsSheet() {
+        val fakeSession = session()
+        val longTamilFarm = Farm(Fixtures.FARM, "தெற்கு பண்ணை தோட்டம்", Fixtures.AMMA, DayOfWeek.SATURDAY, 1_000L)
+        fakeSession.state.value = fakeSession.state.value.copy(
+            farm = longTamilFarm,
+            memberships = listOf(FarmMembership(Fixtures.FARM, longTamilFarm.name, MemberRole.OWNER, 1_000L)),
+        )
+        val homeVm = HomeViewModel(fakeSession)
+        var addOrJoinTapped = false
+        var summaryTapped = false
+
+        setTamilContent {
+            HomeScreen(
+                language = AppLanguage.TAMIL,
+                onLanguageChange = {},
+                onOpenAttendance = { _, _ -> },
+                onOpenMoney = {},
+                onOpenWeeklyPay = {},
+                onOpenWorkers = {},
+                onAddOrJoinFarm = { addOrJoinTapped = true },
+                onOpenFarmSummary = { summaryTapped = true },
+                viewModel = homeVm,
+            )
+        }
+
+        val switcherNode = compose.onNodeWithContentDescription(str(R.string.farm_switcher_open_cd))
+        val langNode = compose.onNodeWithContentDescription(str(R.string.lang_switch_cd))
+        switcherNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        langNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        // Verify zero overlap between Farm Switcher left cluster and EN | தமிழ் pill at 360dp / 1.3x
+        val switcherBounds = switcherNode.fetchSemanticsNode().boundsInRoot
+        val langBounds = langNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Farm switcher (${switcherBounds.right}) must not collide with EN|தமிழ் (${langBounds.left})",
+            switcherBounds.right <= langBounds.left + 1f,
+        )
+
+        // Tap switcher even with 1 farm -> themed "My Farms" sheet opens with "+ Start or join another farm"
+        switcherNode.performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.farm_switcher_title)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.farm_switcher_active)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.farm_switcher_add_or_join))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        compose.waitForIdle()
+        assertTrue(addOrJoinTapped)
+
+        // Tap Farm Summary strip on Home (scroll into view on 360dp @ 1.3x Tamil)
+        compose.onNodeWithText(str(R.string.summary_title)).performScrollTo().assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertTrue(summaryTapped)
+    }
+
+    @Test
+    fun farmSummaryScreen_tamilAt13x_noClippingAndAccessibleTouchTargets() {
+        val ungrouped = Worker("w-u", Fixtures.FARM, "Muthu", Gender.MAN, groupId = null, dailyWagePaise = 42_000L)
+        val group = Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.VIOLET)
+        val att = listOf(
+            Attendance(Fixtures.FARM, "w0", today, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L))),
+            Attendance(Fixtures.FARM, "w-u", today, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.HALF, 2_000L))),
+        )
+        val summary = SummaryCalculator(emptyList()).calculateFarmSummary(
+            workers = listOf(workers.first(), ungrouped),
+            groups = listOf(group),
+            attendance = att,
+            moneyEntries = emptyList(),
+            settlements = emptyList(),
+            period = SummaryPeriod.THIS_WEEK,
+            today = today,
+            settleDay = DayOfWeek.SATURDAY,
+        )
+
+        var selectedPeriod = SummaryPeriod.THIS_WEEK
+        var tappedWorkerId: String? = null
+
+        setTamilContent {
+            FarmSummaryContent(
+                uiState = FarmSummaryUiState(
+                    activeFarmId = Fixtures.FARM,
+                    farmName = "தெற்கு தோட்டம்",
+                    period = selectedPeriod,
+                    today = today,
+                    summary = summary,
+                ),
+                language = AppLanguage.TAMIL,
+                onBackHome = {},
+                onSelectPeriod = { selectedPeriod = it },
+                onOpenWorkerProfile = { tappedWorkerId = it },
+            )
+        }
+
+        compose.onNodeWithText(str(R.string.summary_title)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.summary_period_week)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.summary_period_month)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.summary_period_all)).assertIsDisplayed().performClick()
+        assertEquals(SummaryPeriod.ALL_TIME, selectedPeriod)
+
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText("Muthu"))
+        compose.onNodeWithText("Muthu").assertIsDisplayed().performClick()
+        assertEquals("w-u", tappedWorkerId)
+    }
+
+    @Test
+    fun workerProfileScreen_tamilAt13x_tabsScorecardAndOwnerWageButtonAccessible() {
+        val worker = workers.first()
+        val group = Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.VIOLET)
+        val att = listOf(
+            Attendance(Fixtures.FARM, "w0", today, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L))),
+            Attendance(Fixtures.FARM, "w0", today.minusDays(1), mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.HALF, 2_000L))),
+        )
+        val money = listOf(
+            MoneyEntry("m1", Fixtures.FARM, "w0", today, MoneyType.EXTRA, 10_000L, MoneyReason.BONUS, null, Fixtures.AMMA, 3_000L),
+        )
+        val settlements = listOf(
+            Settlement(
+                farmId = Fixtures.FARM,
+                workerId = "w0",
+                weekStart = Fixtures.SUN.minusDays(7),
+                weekEnd = Fixtures.SUN.minusDays(1),
+                wagesPaise = 200_000L,
+                extrasPaise = 0L,
+                cutsPaise = 0L,
+                advancesPaise = 0L,
+                carriedInPaise = 0L,
+                adjustmentPaise = 0L,
+                paidAmountPaise = 200_000L,
+                carriedOutPaise = 0L,
+                status = SettlementStatus.PAID,
+            ),
+        )
+        val wageHist = listOf(
+            WorkerWageHistory("w0_2026-06-01_1000", Fixtures.FARM, "w0", 45_000L, today.minusDays(12)),
+        )
+        val summary = SummaryCalculator(wageHist).calculateWorkerSummary(
+            worker = worker,
+            group = group,
+            workerAttendance = att,
+            workerMoneyEntries = money,
+            workerSettlements = settlements,
+            period = SummaryPeriod.ALL_TIME,
+            today = today,
+            settleDay = DayOfWeek.SATURDAY,
+        )
+
+        setTamilContent {
+            var tab by remember { mutableStateOf(WorkerProfileTab.ATTENDANCE) }
+            WorkerProfileContent(
+                uiState = WorkerProfileUiState(
+                    activeFarmId = Fixtures.FARM,
+                    period = SummaryPeriod.ALL_TIME,
+                    selectedTab = tab,
+                    summary = summary,
+                    isOwner = true,
+                    today = today,
+                    weekStart = Fixtures.SUN,
+                ),
+                language = AppLanguage.TAMIL,
+                onBack = {},
+                onSelectPeriod = {},
+                onSelectTab = { tab = it },
+                onGiveMoney = {},
+                onTakePhoto = {},
+                onPickGallery = {},
+                onUpdateWorker = { _, _, _, _ -> },
+                onSetDailyWage = { _, _ -> },
+                onToggleStatus = {},
+                onDeleteMoneyEntry = {},
+                onDismissMessage = {},
+            )
+        }
+
+        compose.onNodeWithText(str(R.string.profile_total_days_worked)).assertIsDisplayed()
+
+        // Scroll to detail tabs and verify all 3 tabs switch cleanly
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(str(R.string.profile_tab_wage_history)))
+        compose.onNodeWithText(str(R.string.profile_tab_money_pay)).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(str(R.string.profile_settlements_section)))
+        compose.onNodeWithText(str(R.string.profile_settlements_section)).assertIsDisplayed()
+
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(str(R.string.profile_tab_wage_history)))
+        compose.onNodeWithText(str(R.string.profile_tab_wage_history)).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(str(R.string.worker_wage_change)))
+        compose.onNodeWithText(str(R.string.worker_wage_change))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 }

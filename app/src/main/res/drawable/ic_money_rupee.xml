@@ -1,22 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Naaledu glyph set: 24dp grid, 2.2dp rounded strokes. Tinted at runtime. -->
+<!-- Naaledu Studio Duotone: Minted double-ring Indian Rupee coin (24dp grid, 1.9dp stroke). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Warm duotone coin face -->
     <path
-        android:fillColor="#00000000"
+        android:fillAlpha="0.16"
+        android:fillColor="@color/icon_ink"
+        android:pathData="M12,3.0A9.0,9.0 0 1,1 12,21.0A9.0,9.0 0 1,1 12,3.0Z"
         android:strokeColor="@color/icon_ink"
-        android:strokeWidth="2.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M12,3.4000000000000004a8.6,8.6 0 1,1 0,17.2a8.6,8.6 0 1,1 0,-17.2z" />
+        android:strokeWidth="1.9" />
+    <!-- Subtle inner milled coin ring -->
     <path
         android:fillColor="#00000000"
+        android:pathData="M12,5.3A6.7,6.7 0 1,1 12,18.7A6.7,6.7 0 1,1 12,5.3Z"
+        android:strokeAlpha="0.28"
         android:strokeColor="@color/icon_ink"
-        android:strokeWidth="2.2"
+        android:strokeWidth="1.0" />
+    <!-- Finely proportioned Indian Rupee (₹) emblem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9.1,8.1H15.1M9.1,10.7H14.8M10.3,8.1C13.3,8.1 13.3,13.1 9.4,13.1H9.2L14.3,16.8"
+        android:strokeColor="@color/icon_ink"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M8.8,8h6.4M8.8,10.9h6.4M9.6,8c3.4,0 3.4,5.8 0,5.8h-0.8l5,4.2" />
+        android:strokeWidth="1.85" />
 </vector>

@@ -8,6 +8,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -46,6 +47,15 @@ object DateFormatter {
 
     private val TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
+    private val EN_MONTHS_FULL = arrayOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    )
+    private val TA_MONTHS_FULL = arrayOf(
+        "ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்",
+        "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்",
+    )
+
     fun shortDate(date: LocalDate, language: AppLanguage): String {
         val monthIdx = date.month.value - 1
         return if (language == AppLanguage.TAMIL) {
@@ -53,6 +63,15 @@ object DateFormatter {
         } else {
             "${date.dayOfMonth} ${EN_MONTHS[monthIdx]}"
         }
+    }
+
+    fun shortDateWithYear(date: LocalDate, language: AppLanguage): String =
+        "${shortDate(date, language)} ${date.year}"
+
+    fun monthYear(month: YearMonth, language: AppLanguage): String {
+        val idx = month.monthValue - 1
+        val name = if (language == AppLanguage.TAMIL) TA_MONTHS_FULL[idx] else EN_MONTHS_FULL[idx]
+        return "$name ${month.year}"
     }
 
     fun dayAndShortDate(date: LocalDate, language: AppLanguage): String {

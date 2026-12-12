@@ -36,7 +36,8 @@ data class HomeUiState(
     val firstConflictDate: LocalDate? = null,
     val weekSoFarToPayPaise: Long = 0L,
 ) {
-    val showFarmSwitcher: Boolean get() = memberships.size > 1
+    /** Always true on Home so users with 1 farm can also reach "Start or join another farm" in 1 tap. */
+    val showFarmSwitcher: Boolean get() = true
 }
 
 @HiltViewModel

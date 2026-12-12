@@ -87,10 +87,27 @@ class MoneyViewModel @Inject constructor(
 
     private var selectedWorkerId: String? = null
     private var initializedKey: String? = null
+    private var observedFarmId: String? = null
 
     init {
         viewModelScope.launch {
             sessionSource.state.collect { session ->
+                if (observedFarmId != null && observedFarmId != session.activeFarmId) {
+                    selectedWorkerId = null
+                    _uiState.update {
+                        it.copy(
+                            selectedWorker = null,
+                            selectedDate = session.today,
+                            selectedType = MoneyType.EXTRA,
+                            amountDigits = "",
+                            selectedReason = null,
+                            note = "",
+                            duplicatePrompt = null,
+                            errorRes = null,
+                        )
+                    }
+                }
+                observedFarmId = session.activeFarmId
                 rebuildState(session)
             }
         }

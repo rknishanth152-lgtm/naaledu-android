@@ -25,6 +25,7 @@ import com.naaledu.app.domain.repository.FarmRepository
 import com.naaledu.app.domain.repository.MoneyAndSettlementRepository
 import com.naaledu.app.domain.repository.SyncStatus
 import com.naaledu.app.domain.repository.WorkerPhotoRepository
+import com.naaledu.app.ui.common.UndoManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -142,6 +143,7 @@ class FarmSessionStore @Inject constructor(
     private val devicePreferences: DevicePreferences,
     private val firestoreConfig: FirestoreConfig,
     private val demoSandbox: DemoSandbox,
+    private val undoManager: UndoManager,
 ) : FarmSessionSource {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -157,6 +159,7 @@ class FarmSessionStore @Inject constructor(
 
     private var membershipsJob: Job? = null
     private var farmJob: Job? = null
+    private var photoSyncJob: Job? = null
     private var activeListeningFarmId: String? = null
 
     init {
@@ -191,6 +194,7 @@ class FarmSessionStore @Inject constructor(
     private fun onAuthChanged(user: AuthUser?) {
         membershipsJob?.cancel()
         farmJob?.cancel()
+        photoSyncJob?.cancel()
         activeListeningFarmId = null
 
         if (user == null) {
@@ -212,20 +216,22 @@ class FarmSessionStore @Inject constructor(
             ) { memberships, preferredFarmId ->
                 memberships to preferredFarmId
             }.distinctUntilChanged().collect { (memberships, preferredFarmId) ->
+                val wasRemovedFromFarm = activeListeningFarmId != null &&
+                    memberships.none { it.farmId == activeListeningFarmId }
+
                 val resolvedFarmId = when {
                     preferredFarmId != null && memberships.any { it.farmId == preferredFarmId } -> preferredFarmId
                     memberships.isNotEmpty() -> {
                         val firstId = memberships.first().farmId
-                        if (preferredFarmId != firstId) {
+                        // Only persist fallback when no farm was chosen yet or the active farm was revoked;
+                        // do NOT clobber a freshly created/joined farmId before its membership snapshot arrives.
+                        if (preferredFarmId == null || wasRemovedFromFarm) {
                             scope.launch { devicePreferences.setActiveFarmId(firstId) }
                         }
                         firstId
                     }
                     else -> null
                 }
-
-                val wasRemovedFromFarm = activeListeningFarmId != null &&
-                    memberships.none { it.farmId == activeListeningFarmId }
 
                 _state.update {
                     it.copy(
@@ -246,22 +252,25 @@ class FarmSessionStore @Inject constructor(
 
     private fun startListeningToFarm(farmId: String?, uid: String) {
         farmJob?.cancel()
+        photoSyncJob?.cancel()
         activeListeningFarmId = farmId
+        firestoreConfig.clearFarmSources()
+        // Immediately clear prior farm's data so Farm A rows never flash on Farm B while new listeners attach.
+        _state.update {
+            it.copy(
+                farm = null,
+                members = emptyList(),
+                groups = emptyList(),
+                workerWageHistory = emptyList(),
+                workers = emptyList(),
+                workerGroupHistory = emptyList(),
+                attendanceWindow = emptyList(),
+                moneyWindow = emptyList(),
+                settlementsWindow = emptyList(),
+                photoFiles = emptyMap(),
+            )
+        }
         if (farmId == null) {
-            firestoreConfig.clearAllSources()
-            _state.update {
-                it.copy(
-                    farm = null,
-                    members = emptyList(),
-                    groups = emptyList(),
-                    workerWageHistory = emptyList(),
-                    workers = emptyList(),
-                    workerGroupHistory = emptyList(),
-                    attendanceWindow = emptyList(),
-                    moneyWindow = emptyList(),
-                    settlementsWindow = emptyList(),
-                )
-            }
             return
         }
 
@@ -294,6 +303,7 @@ class FarmSessionStore @Inject constructor(
 
             combine(coreFlow, ledgerFlow) { core, ledger -> core to ledger }
                 .collect { (core, ledger) ->
+                    if (activeListeningFarmId != farmId) return@collect
                     _state.update { current ->
                         current.copy(
                             farm = core.farm,
@@ -308,7 +318,8 @@ class FarmSessionStore @Inject constructor(
                             today = LocalDate.now(),
                         )
                     }
-                    scope.launch {
+                    photoSyncJob?.cancel()
+                    photoSyncJob = scope.launch {
                         workerPhotoRepository.syncWorkerPhotos(farmId, core.workers)
                     }
                 }
@@ -316,6 +327,7 @@ class FarmSessionStore @Inject constructor(
     }
 
     override suspend fun switchFarm(farmId: String) {
+        undoManager.clear()
         if (demoSandbox.isActive.value) {
             demoSandbox.switchFarm(farmId)
             return
