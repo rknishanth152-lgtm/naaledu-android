@@ -1,0 +1,435 @@
+package com.naaledu.app.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.NaaleduTheme
+import com.naaledu.app.core.i18n.AppLanguage
+import com.naaledu.app.core.i18n.NaaleduLocaleProvider
+import com.naaledu.app.data.FarmSessionState
+import com.naaledu.app.domain.engine.Fixtures
+import com.naaledu.app.domain.model.Attendance
+import com.naaledu.app.domain.model.AttendanceMark
+import com.naaledu.app.domain.model.Farm
+import com.naaledu.app.domain.model.Gender
+import com.naaledu.app.domain.model.Group
+import com.naaledu.app.domain.model.GroupColor
+import com.naaledu.app.domain.model.Member
+import com.naaledu.app.domain.model.MemberMark
+import com.naaledu.app.domain.model.MemberRole
+import com.naaledu.app.domain.model.Worker
+import com.naaledu.app.domain.repository.AuthUser
+import com.naaledu.app.domain.repository.FarmMembership
+import com.naaledu.app.ui.attendance.DailyAttendanceScreen
+import com.naaledu.app.ui.attendance.DailyAttendanceViewModel
+import com.naaledu.app.ui.common.UndoManager
+import com.naaledu.app.ui.home.HomeScreen
+import com.naaledu.app.ui.home.HomeViewModel
+import com.naaledu.app.ui.money.MoneyScreen
+import com.naaledu.app.ui.money.MoneyViewModel
+import com.naaledu.app.ui.navigation.NaaleduRoute
+import com.naaledu.app.ui.pay.WeeklyPayScreen
+import com.naaledu.app.ui.pay.WeeklyPayViewModel
+import com.naaledu.app.ui.register.WeekRegisterScreen
+import com.naaledu.app.ui.register.WeekRegisterViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.DayOfWeek
+
+/**
+ * CLAUDE.md §6 gate 3 — Compose UI checks on a 360dp-wide phone, fontScale 1.3, Tamil locale.
+ *
+ * Runs on the JVM via Robolectric (native graphics, so Noto Sans Tamil is really measured).
+ * Screens get hand-built ViewModels over in-memory fakes (no Hilt / Firebase).
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(
+    sdk = [36],
+    qualifiers = "ta-w360dp-h800dp-xxhdpi",
+    fontScale = 1.3f,
+    application = Application::class,
+)
+class NaaleduA11yUiTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private lateinit var localizedContext: Context
+    private var observedFontScale = 0f
+
+    // ------------------------------------------------------------------ fixtures
+
+    private val today = Fixtures.SAT
+    private val workers = listOf("Murugan", "Lakshmi", "Selvi", "Kannan", "Valli", "Raja").mapIndexed { i, name ->
+        Worker(
+            id = "w$i",
+            farmId = Fixtures.FARM,
+            name = name,
+            gender = if (i % 2 == 0) Gender.MAN else Gender.WOMAN,
+            groupId = Fixtures.PUDUR,
+            dailyWagePaise = 45_000L + i * 5_000L,
+        )
+    }
+
+    private fun session(attendance: List<Attendance> = weekAttendance()): FakeSessionSource {
+        val farm = Farm(Fixtures.FARM, "Our Farm", Fixtures.SON, DayOfWeek.SATURDAY, 1_000L)
+        return FakeSessionSource(
+            FarmSessionState(
+                authUser = AuthUser(Fixtures.SON, "Son", "son@example.com"),
+                membershipsLoaded = true,
+                memberships = listOf(FarmMembership(Fixtures.FARM, "Our Farm", MemberRole.OWNER, 1_000L)),
+                activeFarmId = Fixtures.FARM,
+                farm = farm,
+                members = listOf(
+                    Member(Fixtures.SON, Fixtures.FARM, "Son", MemberRole.OWNER, 1_000L, 2_000L),
+                    Member(Fixtures.AMMA, Fixtures.FARM, "Amma", MemberRole.MEMBER, 1_500L, 2_500L),
+                ),
+                groups = listOf(Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.TEAL, active = true)),
+                workerWageHistory = emptyList(),
+                workers = workers,
+                attendanceWindow = attendance,
+                moneyWindow = emptyList(),
+                settlementsWindow = emptyList(),
+                today = today,
+            ),
+        )
+    }
+
+    /** Mon–Fri present for everyone, Saturday half day for the first two workers. */
+    private fun weekAttendance(): List<Attendance> = buildList {
+        for (w in workers) {
+            for (d in listOf(Fixtures.MON, Fixtures.TUE, Fixtures.WED, Fixtures.THU, Fixtures.FRI)) {
+                add(Attendance(Fixtures.FARM, w.id, d, mapOf(Fixtures.SON to MemberMark(AttendanceMark.PRESENT, 100L))))
+            }
+        }
+        for (w in workers.take(2)) {
+            add(Attendance(Fixtures.FARM, w.id, Fixtures.SAT, mapOf(Fixtures.SON to MemberMark(AttendanceMark.HALF, 100L))))
+        }
+    }
+
+    /** Tamil + fontScale 1.3 host, mirroring MainActivity's provider order. */
+    private fun setTamilContent(content: @Composable () -> Unit) {
+        compose.setContent {
+            NaaleduLocaleProvider(language = AppLanguage.TAMIL) {
+                localizedContext = LocalContext.current
+                observedFontScale = LocalDensity.current.fontScale
+                NaaleduTheme(isTamil = true) { content() }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals("fontScale must be 1.3 for this gate", 1.3f, observedFontScale, 0.001f)
+        assertEquals("ta", localizedContext.resources.configuration.locales[0].language)
+    }
+
+    private fun str(id: Int, vararg args: Any): String = localizedContext.getString(id, *args)
+
+    // ------------------------------------------------------------------ helpers
+
+    private fun pxToDp(px: Float): Float = px / localizedContext.resources.displayMetrics.density
+
+    /** Every clickable node on screen: touch target ≥ 48dp in both directions. */
+    private fun assertAllClickablesMeetTouchTarget(screen: String) {
+        val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertTrue("$screen should expose clickable controls", nodes.isNotEmpty())
+        val failures = nodes.mapNotNull { node ->
+            // touchBoundsInRoot includes minimumInteractiveComponentSize expansion but is clipped by a
+            // scroll viewport; layoutInfo is the unclipped measured size. Take the larger of the two.
+            val w = pxToDp(maxOf(node.touchBoundsInRoot.width, node.layoutInfo.width.toFloat()))
+            val h = pxToDp(maxOf(node.touchBoundsInRoot.height, node.layoutInfo.height.toFloat()))
+            if (w + 0.01f < 48f || h + 0.01f < 48f) "${node.describe()} = ${w}x${h}dp" else null
+        }
+        assertTrue("$screen touch targets below 48dp:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** Primary bottom CTA: displayed, ≥ 56dp tall, inside the window, text not clipped. */
+    private fun assertPrimaryCta(text: String) {
+        val cta = compose.onNode(hasText(text, substring = true) and hasClickAction(), useUnmergedTree = false)
+        cta.assertIsDisplayed().assertHeightIsAtLeast(56.dp)
+        val node = cta.fetchSemanticsNode()
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("CTA '$text' bottom is clipped by the window", node.boundsInRoot.bottom <= rootBounds.bottom + 0.5f)
+        assertTrue("CTA '$text' right edge is clipped", node.boundsInRoot.right <= rootBounds.right + 0.5f)
+        assertTextNotClipped(text)
+    }
+
+    private fun assertTextNotClipped(text: String) {
+        val textNode = compose.onNode(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        assertTrue("No text layout for '$text'", results.isNotEmpty())
+        assertFalse("Text '$text' overflows its box", results.first().hasVisualOverflow)
+    }
+
+    private fun SemanticsNode.describe(): String {
+        val text = config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }
+        val cd = config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString()
+        return "[${text ?: cd ?: "node#$id"}]"
+    }
+
+    private fun SemanticsNode.hasClickOrLongClickInAncestry(): Boolean {
+        var n: SemanticsNode? = this
+        while (n != null) {
+            if (n.config.getOrNull(SemanticsActions.OnClick) != null) return true
+            if (n.config.getOrNull(SemanticsActions.OnLongClick) != null) return true
+            n = n.parent
+        }
+        return false
+    }
+
+    // ------------------------------------------------------------------ 1. Daily Attendance grid
+
+    @Test
+    fun dailyAttendance_ta_360dp_fontScale13_rendersThreeAcrossTilesAtLeast88dpAndUnclippedCta() {
+        val session = session()
+        val vm = DailyAttendanceViewModel(session, FakeAttendanceRepository(), UndoManager())
+        setTamilContent {
+            DailyAttendanceScreen(
+                language = AppLanguage.TAMIL,
+                initialDateIso = null,
+                startAtCheckStep = false,
+                onBackHome = {},
+                onOpenWeekRegister = {},
+                onOpenWeeklyPay = {},
+                viewModel = vm,
+            )
+        }
+
+        // The grid orders workers its own way (by group, then name): collect all six tiles, sort by position.
+        val bounds = workers.map { w ->
+            compose.onNode(hasContentDescription(w.name, substring = true) and hasClickAction())
+                .fetchSemanticsNode().boundsInRoot
+        }.sortedWith(compareBy({ it.top }, { it.left }))
+
+        // First three tiles share a row; the fourth wraps → 3-across.
+        val firstRowTop = bounds[0].top
+        assertEquals(firstRowTop, bounds[1].top, 1f)
+        assertEquals(firstRowTop, bounds[2].top, 1f)
+        assertTrue("4th tile must wrap to a new row (3-across)", bounds[3].top >= bounds[0].bottom - 1f)
+        assertEquals("3 distinct columns in row 1", 3, bounds.take(3).map { it.left.toInt() }.distinct().size)
+        assertEquals("row 2 also holds 3 tiles", bounds[3].top, bounds[5].top, 1f)
+
+        bounds.forEachIndexed { i, b ->
+            val widthDp = pxToDp(b.width)
+            assertTrue("tile $i width ${widthDp}dp < 88dp", widthDp >= 88f)
+        }
+
+        // Primary bottom CTA ("அடுத்து …" with counts) is present, 56dp+, and not clipped at 1.3x Tamil.
+        val uiState = vm.uiState.value
+        assertPrimaryCta(str(R.string.att_next_with_counts, uiState.presentCount, uiState.halfCount))
+    }
+
+    // ------------------------------------------------------------------ 2. Touch targets & CTAs
+
+    @Test
+    fun home_allInteractiveControlsMeet48dpTouchTarget() {
+        val vm = HomeViewModel(session())
+        setTamilContent {
+            HomeScreen(
+                language = AppLanguage.TAMIL,
+                onLanguageChange = {},
+                onOpenAttendance = { _, _ -> },
+                onOpenMoney = {},
+                onOpenWeeklyPay = {},
+                onOpenWorkers = {},
+                viewModel = vm,
+            )
+        }
+        compose.onNodeWithText(str(R.string.home_btn_attendance)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Home")
+    }
+
+    @Test
+    fun dailyAttendance_allInteractiveControlsMeet48dpTouchTarget() {
+        val vm = DailyAttendanceViewModel(session(), FakeAttendanceRepository(), UndoManager())
+        setTamilContent {
+            DailyAttendanceScreen(
+                language = AppLanguage.TAMIL,
+                initialDateIso = null,
+                startAtCheckStep = false,
+                onBackHome = {},
+                onOpenWeekRegister = {},
+                onOpenWeeklyPay = {},
+                viewModel = vm,
+            )
+        }
+        assertAllClickablesMeetTouchTarget("Daily Attendance")
+    }
+
+    @Test
+    fun money_allInteractiveControlsMeet48dpTouchTarget_andBottomCtaIs56dp() {
+        val vm = MoneyViewModel(session(), FakeMoneyAndSettlementRepository(), UndoManager())
+        setTamilContent {
+            MoneyScreen(
+                language = AppLanguage.TAMIL,
+                preselectedWorkerId = workers.first().id,
+                initialDateIso = null,
+                onBackHome = {},
+                viewModel = vm,
+            )
+        }
+        assertAllClickablesMeetTouchTarget("Give / Cut Money")
+
+        // The bottom Save button is the only PrimaryBottomButton: full-width, at the very bottom.
+        val rootBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        val clickables = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        val bottomMost = clickables.maxBy { it.boundsInRoot.bottom }
+        assertTrue("bottom CTA must sit inside the window", bottomMost.boundsInRoot.bottom <= rootBottom + 0.5f)
+        val ctaHeightDp = pxToDp(bottomMost.boundsInRoot.height)
+        assertTrue("Money bottom CTA ${ctaHeightDp}dp < 56dp", ctaHeightDp >= 56f)
+    }
+
+    @Test
+    fun weeklyPay_allInteractiveControlsMeet48dpTouchTarget_andMarkPaidCtaIs56dp() {
+        val vm = WeeklyPayViewModel(
+            session(),
+            FakeFarmRepository(),
+            FakeAttendanceRepository(),
+            FakeMoneyAndSettlementRepository(),
+        )
+        setTamilContent {
+            WeeklyPayScreen(
+                language = AppLanguage.TAMIL,
+                initialWeekStartIso = null,
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onOpenConflictCheck = {},
+                viewModel = vm,
+            )
+        }
+        assertAllClickablesMeetTouchTarget("Weekly Pay (collapsed)")
+
+        // Expand the first worker card to reveal its "Mark as paid" CTA.
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText(workers.first().name))
+        compose.onAllNodesWithText(workers.first().name)[0].performClick()
+        compose.waitForIdle()
+        list.performScrollToNode(hasText(str(R.string.pay_mark_paid), substring = true))
+        assertAllClickablesMeetTouchTarget("Weekly Pay (expanded)")
+        assertPrimaryCta(str(R.string.pay_mark_paid))
+    }
+
+    // ------------------------------------------------------------------ 3. Instant EN | தமிழ் toggle
+
+    @Test
+    fun languageToggle_switchesHomeToTamil_withoutRecreatingActivityOrResettingBackStack() {
+        val vm = HomeViewModel(session())
+        val backStack = mutableStateListOf<NaaleduRoute>(NaaleduRoute.Home)
+        var homeEntryCreations = 0
+
+        compose.setContent {
+            // Same shape as MainActivity: back stack hoisted ABOVE the locale provider.
+            var language by remember { mutableStateOf(AppLanguage.ENGLISH) }
+            NaaleduLocaleProvider(language = language) {
+                localizedContext = LocalContext.current
+                NaaleduTheme(isTamil = language == AppLanguage.TAMIL) {
+                    NavDisplay(
+                        backStack = backStack,
+                        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                        entryProvider = entryProvider {
+                            entry<NaaleduRoute.Home> {
+                                remember { homeEntryCreations++ }
+                                HomeScreen(
+                                    language = language,
+                                    onLanguageChange = { language = it },
+                                    onOpenAttendance = { _, _ -> },
+                                    onOpenMoney = {},
+                                    onOpenWeeklyPay = {},
+                                    onOpenWorkers = {},
+                                    viewModel = vm,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val activityBefore = compose.runOnIdle { (localizedContext as android.content.ContextWrapper).baseContext }
+        compose.onNodeWithText("Attendance").assertIsDisplayed()
+        assertEquals(1, homeEntryCreations)
+
+        // English UI exposes "Change language"; tap the EN | தமிழ் pill once.
+        compose.onNodeWithContentDescription("Change language").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("வருகை").assertIsDisplayed() // home_btn_attendance (ta)
+        assertTrue(compose.onAllNodesWithText("Attendance").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("மொழியை மாற்று").assertIsDisplayed()
+
+        val activityAfter = compose.runOnIdle { (localizedContext as android.content.ContextWrapper).baseContext }
+        assertSame("Activity must not be recreated", activityBefore, activityAfter)
+        assertEquals("Nav back stack must be untouched", listOf<NaaleduRoute>(NaaleduRoute.Home), backStack.toList())
+        assertEquals("Home entry state must survive the switch (no reset)", 1, homeEntryCreations)
+    }
+
+    // ------------------------------------------------------------------ 4. View-only Week Register
+
+    @Test
+    fun weekRegister_hasZeroClickableEditActionsOnAttendanceCells() {
+        val vm = WeekRegisterViewModel(session(), FakeAttendanceRepository())
+        setTamilContent {
+            WeekRegisterScreen(
+                language = AppLanguage.TAMIL,
+                initialWeekStartIso = Fixtures.SUN.toString(),
+                onBackHome = {},
+                onOpenWeeklyPay = {},
+                viewModel = vm,
+            )
+        }
+
+        val markMatcher = SemanticsMatcher("register mark") { node ->
+            val text = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
+                ?.joinToString("") { it.text }
+            text == "X" || text == "1/2" || text == "–"
+        }
+        val cells = compose.onAllNodes(markMatcher, useUnmergedTree = true).fetchSemanticsNodes()
+        // 6 workers × 5 present days + 2 half days are rendered as marks.
+        assertTrue("expected rendered attendance marks, found ${cells.size}", cells.size >= 30)
+        cells.forEach { cell ->
+            assertFalse(
+                "attendance cell at ${cell.boundsInRoot} is clickable — Week Register must be view-only",
+                cell.hasClickOrLongClickInAncestry(),
+            )
+        }
+        assertTrue(compose.onAllNodesWithText("1/2", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+    }
+}

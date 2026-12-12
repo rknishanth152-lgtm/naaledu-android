@@ -61,3 +61,26 @@ Android Studio and a normal terminal do not need it.
 ### Deferred to Run 3
 - Firebase emulator rules test suite (`firebase/rules-tests`) and `firebase emulators:exec` gate.
 - `lintDebug`, Compose UI tests (`360dp`, `fontScale = 1.3f`, `locale = "ta"`), and `assembleRelease`.
+
+## Run 3 (2026-12-12): verification & hardening
+
+### Additions
+- `firebase/rules-tests/` — Mocha + `@firebase/rules-unit-testing` 6.0 + `firebase` 13.5 (Node 24). One suite, `test/firestore.rules.test.mjs`, 115 cases: unauthenticated deny, cross-farm isolation (Uncle/Farm B vs Farm A incl. `workerPhotos` + `workerWageHistory`), per-worker wage RBAC, general Owner/Member RBAC, 64 KB photo Blob guard, non-destructive `marks.{uid}`, locked-week enforcement, 24h invites.
+- Robolectric `4.18.1` + Compose `ui-test-junit4` (BOM) + `androidx.test.ext:junit 1.3.0` + `androidx.test:core 1.7.0` (`testImplementation`), `ui-test-manifest` (`debugImplementation`), `unitTests.isIncludeAndroidResources = true`.
+- `NaaleduA11yUiTest` (7 tests, `sdk=36`, `ta-w360dp-h800dp-xxhdpi`, `fontScale=1.3`, native graphics). Fakes moved from `ViewModelsTest` into shared `TestFakes.kt`.
+
+### Fixes found by the gates
+- **Rules:** a Member could re-point an existing `workerLocks.lockedDates` entry to another settlement id (only key removal was blocked). Members may now only add dates (`removedKeys()` and `changedKeys()` both empty); Owner unchanged.
+- **Weekly Pay header (Tamil, 1.3x):** the total-to-pay label column filled the `Row`, squeezing the paid-progress badge to 0dp (one glyph per line, ~700dp tall header, worker cards pushed off screen). Now a `FlowRow`; the badge wraps under the total.
+- **`ic_weekly_pay`:** day dots (2.6dp zero-length strokes) touched the payday ring. Now two solid r=1.3 dots in the left column, r=1.8 ring centred at (15.3, 15.4); ~2.8dp clearance.
+
+### Environment workarounds (this machine only)
+- Firestore emulator (Java 21 from Android Studio JBR) needs the same `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=...` loopback workaround as Gradle.
+- Robolectric 4.18 URL-encodes the space in `C:\Users\RK NISHANTH` and cannot open its `android-all-instrumented` jar. `app/build.gradle.kts` sets the test JVM's `user.home` to `.gradle/test-home` only when the real home path contains a space; Robolectric caches its runtime under `.gradle/test-home/.m2` (git-ignored via `.gradle/`).
+- `assembleRelease` produces `app-release-unsigned.apk` (no release keystore in the repo; sign locally before install).
+
+### Evidence
+- `testDebugUnitTest`: 62 tests, 0 failures (55 previous + 7 Compose UI).
+- `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: 115 passing.
+- `lintDebug`: 0 errors, 49 warnings (all pre-existing: UnusedResources, NewerVersionAvailable, PluralsCandidate, ...), 0 `MissingTranslation`; 0 `village` / `கிராமம்` hits in `res/`.
+- `assembleDebug assembleRelease`: BUILD SUCCESSFUL.

@@ -17,6 +17,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -393,6 +395,7 @@ fun WeeklyPayScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WeeklyPayHeaderCard(
     uiState: WeeklyPayUiState,
@@ -455,12 +458,16 @@ private fun WeeklyPayHeaderCard(
                 }
             }
 
-            Row(
+            // FlowRow (not Row): at Tamil + large font the label column fills the width, and a Row
+            // squeezed the paid-progress badge to 0dp (text wrapped one glyph per line). The badge
+            // now wraps below the total instead.
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.Bottom,
+                itemVerticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column {
                     Text(

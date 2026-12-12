@@ -107,7 +107,7 @@ rules_version = '2';
 // Collection: farms/{farmId}/workerLocks/{workerId}
 //   - farmId: string (required, == farmId, immutable)
 //   - workerId: string (required, == workerId, immutable)
-//   - lockedDates: map<YYYY-MM-DD, settlementId> (members may add; ONLY Owner may remove)
+//   - lockedDates: map<YYYY-MM-DD, settlementId> (members may only add new dates; ONLY Owner may remove or re-point)
 //   - updatedAtEpochMs: int (required, > 0)
 // ===============================================================
 
@@ -671,7 +671,11 @@ service cloud.firestore {
           isValidWorkerLock(farmId, workerId) &&
           areImmutableFieldsUnchanged(['farmId', 'workerId']) &&
           (
-            request.resource.data.lockedDates.keys().hasAll(resource.data.lockedDates.keys()) ||
+            // Members may only ADD dates: no existing date removed or re-pointed to another settlement.
+            (
+              request.resource.data.lockedDates.diff(resource.data.lockedDates).removedKeys().size() == 0 &&
+              request.resource.data.lockedDates.diff(resource.data.lockedDates).changedKeys().size() == 0
+            ) ||
             isFarmOwner(farmId)
           );
         allow delete: if false;

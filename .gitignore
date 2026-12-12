@@ -10,3 +10,4 @@ captures/
 *.jks
 *.keystore
 firebase/rules-tests/node_modules/
+firestore-debug.log

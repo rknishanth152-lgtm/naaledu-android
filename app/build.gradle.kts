@@ -52,6 +52,19 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric Compose UI tests (360dp / fontScale 1.3 / ta) need merged resources.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Robolectric 4.18 URL-encodes a space in user.home ("C:\Users\A B" -> "A%20B") and then
+            // cannot open its own android-all runtime jar. Give the test JVM a space-free home when needed;
+            // Robolectric downloads/caches its runtime under <that home>/.m2. See BUILD_NOTES.md (Run 3).
+            val realHome = System.getProperty("user.home")
+            if (realHome.contains(' ')) {
+                val testHome = rootProject.layout.projectDirectory.dir(".gradle/test-home").asFile
+                testHome.mkdirs()
+                test.systemProperty("user.home", testHome.absolutePath)
+            }
+        }
     }
 }
 
@@ -105,4 +118,10 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.test.core)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

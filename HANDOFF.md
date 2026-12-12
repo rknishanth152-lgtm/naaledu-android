@@ -48,11 +48,17 @@ All strings in `res/values/strings.xml` + `res/values-ta/strings.xml` (307 match
 - `testDebugUnitTest lintDebug assembleDebug`: BUILD SUCCESSFUL, 55/55 unit tests pass (incl. mid-week wage change, past weeks unchanged, same-day edits, wizard wage step, Owner-only wage edit), 0 lint errors, 0 `MissingTranslation`, 0 new warnings.
 - Installed on vivo T3 Pro 5G (V2404).
 
-## Remaining for Run 3
-- Firestore rules emulator tests (no `firebase/rules-tests` suite exists yet — create it, incl. member-initial-wage vs Owner-only wage edit): `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`.
-- Compose UI checks at 360dp, `fontScale = 1.3f`, `locale = "ta"` (3-across grid, tiles ≥88dp, targets ≥48dp, CTA ≥56dp, view-only register).
-- Optional: tidy the cramped day dots + payday ring in `drawable/ic_weekly_pay.xml`.
-- `./gradlew assembleRelease`.
+## Run 3 — Done (2026-12-12)
+- Rules emulator suite `firebase/rules-tests/` (115 passing). Rule fix: Members may only ADD `workerLocks.lockedDates` entries.
+- Compose UI gate `app/src/test/.../ui/NaaleduA11yUiTest.kt` (Robolectric, 360dp / fontScale 1.3 / `ta`): 3-across grid, tiles >=88dp, touch targets >=48dp on Home / Attendance / Money / Weekly Pay, CTAs >=56dp and unclipped, instant EN | தமிழ் toggle keeps Activity + back stack, Week Register cells not clickable.
+- Weekly Pay header fixed for Tamil large font (`FlowRow`); `ic_weekly_pay` dots/ring re-spaced.
+- `testDebugUnitTest lintDebug assembleDebug assembleRelease`: green (62 tests, 0 lint errors). See BUILD_NOTES.md "Run 3".
+
+Rules tests (needs Java 21, e.g. Android Studio JBR, on PATH):
+```powershell
+npm --prefix firebase/rules-tests ci
+firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"
+```
 
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell
