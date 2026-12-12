@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Naaledu glyph set: 24dp grid, 2.2dp rounded strokes. Tinted at runtime. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/icon_ink"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8.3,2.8h7.4a1.8,1.8 0 0 1 1.8,1.8v14.8a1.8,1.8 0 0 1 -1.8,1.8H8.3a1.8,1.8 0 0 1 -1.8,-1.8V4.6a1.8,1.8 0 0 1 1.8,-1.8z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/icon_ink"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M10.8,18h2.4" />
+</vector>

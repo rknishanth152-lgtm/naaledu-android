@@ -1,5 +1,14 @@
 package com.naaledu.app.ui.workers
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import com.naaledu.app.core.designsystem.NaaleduShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,7 +20,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +50,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -359,7 +366,7 @@ fun WorkersGroupsScreen(
             uiState.messageRes?.let { res ->
                 Surface(
                     color = NaaleduColors.WarningSurface,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = NaaleduShape.Key,
                     border = BorderStroke(1.dp, NaaleduColors.WarningInk),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
@@ -733,50 +740,53 @@ private fun WorkerGridCard(
     faded: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minWidth = 88.dp, minHeight = 124.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = if (faded) NaaleduColors.AbsentSurface else NaaleduColors.CardSurface,
-        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+            .defaultMinSize(minWidth = 88.dp)
+            .clip(NaaleduShape.Tile)
+            .background(if (faded) NaaleduColors.AbsentSurface else androidx.compose.ui.graphics.Color.Transparent)
+            .border(1.dp, NaaleduColors.BorderHairline, NaaleduShape.Tile)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
         ) {
             WorkerAvatar(
                 name = item.worker.name,
                 groupColor = NaaleduColors.group(item.groupColor),
                 contentDescription = stringResource(R.string.worker_photo_cd, item.worker.name),
                 photoFile = item.photoFile,
-                size = 56.dp,
+                size = maxWidth,
                 faded = faded,
+                square = true,
             )
+        }
+        Text(
+            text = item.worker.name,
+            style = MaterialTheme.typography.labelLarge,
+            color = NaaleduColors.InkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        item.currentDailyWagePaise?.let { wage ->
             Text(
-                text = item.worker.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = NaaleduColors.InkPrimary,
+                text = if (item.worker.specialWagePaise != null) {
+                    "${RupeeFormatter.format(wage)} · ${stringResource(R.string.worker_special_tag)}"
+                } else {
+                    RupeeFormatter.format(wage)
+                },
+                style = NaaleduTheme.type.numericLabel,
+                color = if (item.worker.specialWagePaise != null) NaaleduColors.AdvanceInk else NaaleduColors.InkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
-            item.currentDailyWagePaise?.let { wage ->
-                Text(
-                    text = if (item.worker.specialWagePaise != null) {
-                        "${RupeeFormatter.format(wage)} · ${stringResource(R.string.worker_special_tag)}"
-                    } else {
-                        RupeeFormatter.format(wage)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NaaleduColors.InkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -796,7 +806,7 @@ private fun GroupsTabContent(
             item(key = "owner_note", contentType = "note") {
                 Surface(
                     color = NaaleduColors.PaperSubtle,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = NaaleduShape.Key,
                     border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
                 ) {
                     Text(
@@ -836,24 +846,38 @@ private fun GroupsTabContent(
                 contentType = { "group_card" },
             ) { item ->
                 Surface(
-                    color = NaaleduColors.CardSurface,
-                    shape = MaterialTheme.shapes.large,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                    color = NaaleduColors.PaperCanvas,
+                    modifier = Modifier.drawBehind {
+                        drawLine(
+                            NaaleduColors.BorderHairline,
+                            Offset(0f, size.height),
+                            Offset(size.width, size.height),
+                            1.dp.toPx(),
+                        )
+                    },
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(8.dp)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(NaaleduColors.group(item.group.color)),
-                        )
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(NaaleduColors.group(item.group.color).copy(alpha = 0.12f))
+                                .border(2.dp, NaaleduColors.group(item.group.color), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                NaaleduIcons.People,
+                                contentDescription = null,
+                                tint = NaaleduColors.group(item.group.color),
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -861,6 +885,7 @@ private fun GroupsTabContent(
                             Text(
                                 text = item.group.name,
                                 style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = NaaleduColors.InkPrimary,
                             )
                             Text(
@@ -883,8 +908,13 @@ private fun GroupsTabContent(
                                 OutlinedButton(
                                     onClick = { onEditGroup(item) },
                                     modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                                    shape = NaaleduShape.Key,
+                                    border = BorderStroke(1.5.dp, NaaleduColors.BorderHairline),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
+                                    Icon(NaaleduIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.common_edit))
                                 }
                                 TextButton(
@@ -1091,11 +1121,27 @@ private fun AddWorkerWizardView(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 4-step progress rail (visible, non-interactive)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                (1..4).forEach { step ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (step <= wizard.step) NaaleduColors.PresentInk else NaaleduColors.BorderHairline),
+                    )
+                }
+            }
             when (wizard.step) {
                 1 -> {
                     Text(
                         text = stringResource(R.string.worker_step_photo),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                     )
                     wizard.photoBytes?.let { bytes ->
@@ -1113,9 +1159,9 @@ private fun AddWorkerWizardView(
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(120.dp)
-                                        .clip(CircleShape)
-                                        .border(3.dp, NaaleduColors.PresentInk, CircleShape),
+                                        .size(144.dp)
+                                        .clip(NaaleduShape.Photo)
+                                        .border(3.dp, NaaleduColors.PresentInk, NaaleduShape.Photo),
                                 )
                                 StateBadge(
                                     state = SemanticState.PRESENT,
@@ -1132,7 +1178,7 @@ private fun AddWorkerWizardView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 60.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = NaaleduShape.Key,
                         colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.PresentInk),
                     ) {
                         Icon(NaaleduIcons.Camera, contentDescription = null)
@@ -1144,7 +1190,7 @@ private fun AddWorkerWizardView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 60.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = NaaleduShape.Key,
                         border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
                     ) {
                         Icon(NaaleduIcons.PhotoLibrary, contentDescription = null)
@@ -1156,6 +1202,7 @@ private fun AddWorkerWizardView(
                     Text(
                         text = stringResource(R.string.worker_step_name),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                     )
                     OutlinedTextField(
@@ -1171,6 +1218,7 @@ private fun AddWorkerWizardView(
                     Text(
                         text = stringResource(R.string.worker_step_gender),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                     )
                     Row(
@@ -1195,6 +1243,7 @@ private fun AddWorkerWizardView(
                     Text(
                         text = stringResource(R.string.worker_step_group),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                     )
                     groups.forEach { groupItem ->
@@ -1252,7 +1301,7 @@ private fun AddWorkerWizardView(
             wizard.errorRes?.let { res ->
                 Surface(
                     color = NaaleduColors.CutSurface,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = NaaleduShape.Key,
                     border = BorderStroke(1.dp, NaaleduColors.CutInk),
                 ) {
                     Text(
@@ -1425,7 +1474,7 @@ private fun WorkerDetailView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
                             colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.HalfFill),
                         ) {
                             Icon(NaaleduIcons.Cash, contentDescription = null)
@@ -1551,7 +1600,7 @@ private fun WorkerDetailView(
                     }
                     Surface(
                         color = NaaleduColors.CardSurface,
-                        shape = MaterialTheme.shapes.medium,
+                        shape = NaaleduShape.Key,
                         border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
                     ) {
                         Row(
@@ -1690,7 +1739,7 @@ private fun WorkerDetailView(
                         val selected = g.group.id == groupId
                         Surface(
                             onClick = { groupId = g.group.id },
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
                             color = if (selected) NaaleduColors.PresentSurface else NaaleduColors.PaperSubtle,
                             border = BorderStroke(
                                 1.dp,
@@ -1841,32 +1890,49 @@ private fun GroupEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(stringResource(R.string.group_color_label), style = MaterialTheme.typography.labelLarge)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    GroupColor.entries.forEach { swatch ->
-                        val selected = color == swatch
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(NaaleduColors.group(swatch))
-                                .border(
-                                    width = if (selected) 3.dp else 1.dp,
-                                    color = if (selected) NaaleduColors.InkPrimary else NaaleduColors.CardSurface,
-                                    shape = CircleShape,
-                                )
-                                .clickable(role = Role.RadioButton) { color = swatch },
-                            contentAlignment = Alignment.Center,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GroupColor.entries.chunked(3).forEach { rowSwatches ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (selected) {
-                                Icon(
-                                    imageVector = NaaleduIcons.Check,
-                                    contentDescription = stringResource(DateFormatter.groupColorRes(swatch)),
-                                    tint = NaaleduColors.CardSurface,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            rowSwatches.forEach { swatch ->
+                                val selected = color == swatch
+                                val swatchColor = NaaleduColors.group(swatch)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 52.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) swatchColor else swatchColor.copy(alpha = 0.1f))
+                                        .border(
+                                            width = if (selected) 2.dp else 1.5.dp,
+                                            color = if (selected) NaaleduColors.InkPrimary else swatchColor.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(12.dp),
+                                        )
+                                        .selectable(selected = selected, role = Role.RadioButton) { color = swatch }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = NaaleduIcons.Check,
+                                            contentDescription = null,
+                                            tint = NaaleduColors.CardSurface,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = stringResource(DateFormatter.groupColorRes(swatch)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) NaaleduColors.CardSurface else swatchColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }

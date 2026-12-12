@@ -1,11 +1,21 @@
 package com.naaledu.app.ui.pay
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.naaledu.app.core.designsystem.LedgerRule
+import com.naaledu.app.core.designsystem.NaaleduShape
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,13 +24,10 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,8 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -146,7 +151,7 @@ fun WeeklyPayScreen(
                     }
                     Surface(
                         color = NaaleduColors.AdvanceSurface,
-                        shape = MaterialTheme.shapes.medium,
+                        shape = NaaleduShape.Key,
                         border = BorderStroke(1.dp, NaaleduColors.AdvanceInk),
                     ) {
                         Row(
@@ -396,17 +401,16 @@ private fun WeeklyPayHeaderCard(
     onNextWeek: () -> Unit,
     onSettleToday: () -> Unit,
 ) {
-    Surface(
-        color = NaaleduColors.CardSurface,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
-    ) {
+    Surface(color = Color.Transparent) {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NaaleduColors.PaperSubtle)
+                    .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
@@ -426,6 +430,7 @@ private fun WeeklyPayHeaderCard(
                     Text(
                         text = DateFormatter.weekRange(uiState.week.start, uiState.week.end, language),
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                     )
                     Text(
@@ -450,11 +455,11 @@ private fun WeeklyPayHeaderCard(
                 }
             }
 
-            HorizontalDivider(color = NaaleduColors.BorderHairline)
-
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column {
@@ -466,7 +471,7 @@ private fun WeeklyPayHeaderCard(
                     Text(
                         text = RupeeFormatter.format(uiState.summary.totalRemainingToPayPaise),
                         style = NaaleduTheme.type.amountHero,
-                        color = NaaleduColors.AdvanceInk,
+                        color = NaaleduColors.InkPrimary,
                     )
                 }
                 StateBadge(
@@ -489,7 +494,7 @@ private fun WeeklyPayHeaderCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = MinTouchTarget),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = NaaleduShape.Key,
                     border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.AdvanceInk),
                 ) {
@@ -518,21 +523,35 @@ private fun WeeklyPayWorkerCard(
     onMarkPaid: () -> Unit,
     onUnmarkPaid: () -> Unit,
 ) {
+    // Three unmistakable looks: Unpaid (white, blue spine), Conflict-blocked (orange edge + spine),
+    // Paid/Locked (receded paper, green spine + lock).
+    val spine = when {
+        item.hasOpenConflict -> NaaleduColors.WarningInk
+        item.isPaid -> NaaleduColors.PresentInk
+        else -> NaaleduColors.AdvanceInk
+    }
     val border = when {
         item.hasOpenConflict -> BorderStroke(1.5.dp, NaaleduColors.WarningInk)
-        item.isPaid -> BorderStroke(1.5.dp, NaaleduColors.PresentInk)
-        else -> BorderStroke(1.dp, NaaleduColors.BorderHairline)
+        item.isPaid -> BorderStroke(1.dp, NaaleduColors.BorderHairline)
+        else -> BorderStroke(1.5.dp, NaaleduColors.BorderHairline)
     }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
-        shape = MaterialTheme.shapes.large,
-        color = if (item.isPaid) NaaleduColors.PresentSurface.copy(alpha = 0.45f) else NaaleduColors.CardSurface,
+        shape = NaaleduShape.Tile,
+        color = if (item.isPaid) NaaleduColors.PaperSubtle else NaaleduColors.CardSurface,
         border = border,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+      Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+        Box(
+            Modifier
+                .width(6.dp)
+                .fillMaxHeight()
+                .background(spine),
+        )
+        Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
             // Card summary header — tap to expand/collapse
             Row(
                 modifier = Modifier
@@ -547,12 +566,14 @@ private fun WeeklyPayWorkerCard(
                     groupColor = NaaleduColors.group(item.groupColor),
                     contentDescription = null,
                     photoFile = item.photoFile,
-                    size = 50.dp,
+                    size = 52.dp,
+                    square = true,
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = item.worker.name,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -572,7 +593,7 @@ private fun WeeklyPayWorkerCard(
                         if (item.hasChanges) {
                             Surface(
                                 color = NaaleduColors.HalfSurface,
-                                shape = RoundedCornerShape(50),
+                                shape = NaaleduShape.Tag,
                             ) {
                                 Text(
                                     text = stringResource(R.string.pay_has_changes),
@@ -607,11 +628,20 @@ private fun WeeklyPayWorkerCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = NaaleduColors.InkSecondary,
                     )
-                    Text(
-                        text = RupeeFormatter.format(item.displayToPayPaise),
-                        style = NaaleduTheme.type.amount,
-                        color = if (item.isPaid) NaaleduColors.PresentInk else NaaleduColors.InkPrimary,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (item.isPaid) {
+                            Icon(NaaleduIcons.Lock, contentDescription = null, tint = NaaleduColors.PresentInk, modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            text = RupeeFormatter.format(item.displayToPayPaise),
+                            style = NaaleduTheme.type.amount,
+                            color = when {
+                                item.isPaid -> NaaleduColors.PresentInk
+                                item.hasOpenConflict -> NaaleduColors.WarningInk
+                                else -> NaaleduColors.InkPrimary
+                            },
+                        )
+                    }
                 }
 
                 Icon(
@@ -724,7 +754,7 @@ private fun WeeklyPayWorkerCard(
                     if (item.displayCarriedOutPaise > 0L) {
                         Surface(
                             color = NaaleduColors.AdvanceSurface,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
                         ) {
                             Text(
                                 text = stringResource(
@@ -743,7 +773,7 @@ private fun WeeklyPayWorkerCard(
                     if (item.breakdown.missingWageDates.isNotEmpty()) {
                         Surface(
                             color = NaaleduColors.WarningSurface,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
                             border = BorderStroke(1.dp, NaaleduColors.WarningInk),
                         ) {
                             Text(
@@ -760,7 +790,7 @@ private fun WeeklyPayWorkerCard(
                     if (item.hasOpenConflict) {
                         Surface(
                             color = NaaleduColors.WarningSurface,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
                             border = BorderStroke(1.5.dp, NaaleduColors.WarningInk),
                         ) {
                             Row(
@@ -807,7 +837,7 @@ private fun WeeklyPayWorkerCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = MinTouchTarget),
-                                shape = MaterialTheme.shapes.medium,
+                                shape = NaaleduShape.Key,
                             ) {
                                 Text(
                                     text = stringResource(R.string.pay_change_final),
@@ -820,7 +850,7 @@ private fun WeeklyPayWorkerCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = MinTouchTarget),
-                                shape = MaterialTheme.shapes.medium,
+                                shape = NaaleduShape.Key,
                             ) {
                                 Text(
                                     text = stringResource(R.string.pay_add_money),
@@ -844,7 +874,7 @@ private fun WeeklyPayWorkerCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = MinTouchTarget),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
                             border = BorderStroke(1.5.dp, NaaleduColors.CutInk),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.CutInk),
                         ) {
@@ -857,6 +887,7 @@ private fun WeeklyPayWorkerCard(
                 }
             }
         }
+      }
     }
 }
 
@@ -866,22 +897,28 @@ private fun BreakdownRow(
     amount: String,
     amountColor: Color,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = NaaleduColors.InkSecondary,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = amount,
-            style = NaaleduTheme.type.numericLabel,
-            color = amountColor,
-        )
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NaaleduColors.InkSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = amount,
+                style = NaaleduTheme.type.numericLabel,
+                fontWeight = FontWeight.Bold,
+                color = amountColor,
+            )
+        }
+        LedgerRule(color = NaaleduColors.BorderHairline.copy(alpha = 0.7f))
     }
 }
 
@@ -889,18 +926,22 @@ private fun BreakdownRow(
 private fun WeeklySummaryCard(summary: WeeklyPaySummary) {
     Surface(
         color = NaaleduColors.CardSurface,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = stringResource(R.string.pay_summary_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = NaaleduColors.InkPrimary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(NaaleduIcons.Book, contentDescription = null, tint = NaaleduColors.InkSecondary, modifier = Modifier.size(22.dp))
+                Text(
+                    text = stringResource(R.string.pay_summary_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = NaaleduColors.InkPrimary,
+                )
+            }
             BreakdownRow(
                 label = stringResource(R.string.pay_summary_wages),
                 amount = RupeeFormatter.format(summary.totalWagesPaise),
@@ -927,7 +968,9 @@ private fun WeeklySummaryCard(summary: WeeklyPaySummary) {
                     amountColor = NaaleduColors.AdvanceInk,
                 )
             }
-            HorizontalDivider(color = NaaleduColors.BorderHairline)
+            LedgerRule(color = NaaleduColors.BorderStrong)
+            Spacer(Modifier.height(2.dp))
+            LedgerRule(color = NaaleduColors.BorderStrong)
             BreakdownRow(
                 label = stringResource(R.string.pay_summary_paid),
                 amount = RupeeFormatter.format(summary.totalPaidPaise),

@@ -122,9 +122,6 @@
     <string name="money_explain_advance">Cash given now, taken back on payday</string>
     <string name="money_amount_label">Amount</string>
     <string name="money_quick_amounts">Quick amounts</string>
-    <string name="money_key_clear">C</string>
-    <string name="money_key_clear_cd">Clear amount</string>
-    <string name="money_key_backspace_cd">Delete one digit</string>
     <string name="money_reason_label">Reason (optional)</string>
     <string name="money_note_hint">Type or speak a short note</string>
     <string name="money_save_extra">Add extra · %1$s</string>

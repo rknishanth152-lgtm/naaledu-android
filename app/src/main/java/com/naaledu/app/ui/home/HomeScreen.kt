@@ -1,15 +1,17 @@
 package com.naaledu.app.ui.home
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,11 +27,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,21 +38,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.IconWell
+import com.naaledu.app.core.designsystem.LedgerRule
+import com.naaledu.app.core.designsystem.LedgerStat
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduLogo
+import com.naaledu.app.core.designsystem.NaaleduShape
 import com.naaledu.app.core.designsystem.NaaleduTheme
+import com.naaledu.app.core.designsystem.TactileSurface
 import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
@@ -110,8 +120,8 @@ fun HomeScreen(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (uiState.unresolvedConflictCount > 0) {
                 HomeConflictBanner(
@@ -123,7 +133,7 @@ fun HomeScreen(
                 )
             }
 
-            TodaySummaryCard(
+            TodayStrip(
                 uiState = uiState,
                 language = language,
                 onClick = {
@@ -132,30 +142,30 @@ fun HomeScreen(
                 },
             )
 
-            // 2x2 Big Button Grid (4 main choices max, CLAUDE.md §3)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 2x2 tactile tile grid (4 main choices max, CLAUDE.md §3)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    HomeBigTileButton(
+                    HomeTile(
                         label = stringResource(R.string.home_btn_attendance),
-                        icon = NaaleduIcons.Check,
-                        containerColor = NaaleduColors.PresentInk,
-                        contentColor = NaaleduColors.CardSurface,
-                        border = null,
+                        icon = NaaleduIcons.Stamp,
+                        ink = NaaleduColors.PresentInk,
+                        accent = NaaleduColors.PresentSurface,
                         onClick = {
                             haptics.segmentTick()
                             onOpenAttendance(uiState.today, false)
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    HomeBigTileButton(
+                    HomeTile(
                         label = stringResource(R.string.home_btn_money),
-                        icon = NaaleduIcons.Cash,
-                        containerColor = NaaleduColors.HalfFill,
-                        contentColor = NaaleduColors.CardSurface,
-                        border = null,
+                        icon = NaaleduIcons.Rupee,
+                        ink = NaaleduColors.HalfInk,
+                        accent = NaaleduColors.HalfSurface,
                         onClick = {
                             haptics.segmentTick()
                             onOpenMoney()
@@ -164,27 +174,27 @@ fun HomeScreen(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    HomeBigTileButton(
+                    HomeTile(
                         label = stringResource(R.string.home_btn_weekly_pay),
-                        icon = NaaleduIcons.Book,
-                        containerColor = NaaleduColors.AdvanceInk,
-                        contentColor = NaaleduColors.CardSurface,
-                        border = null,
+                        icon = NaaleduIcons.WeeklyPay,
+                        ink = NaaleduColors.AdvanceInk,
+                        accent = NaaleduColors.AdvanceSurface,
                         onClick = {
                             haptics.segmentTick()
                             onOpenWeeklyPay()
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    HomeBigTileButton(
+                    HomeTile(
                         label = stringResource(R.string.home_btn_workers),
                         icon = NaaleduIcons.People,
-                        containerColor = NaaleduColors.CardSurface,
-                        contentColor = NaaleduColors.InkPrimary,
-                        border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
+                        ink = NaaleduColors.InkPrimary,
+                        accent = NaaleduColors.PaperSubtle,
                         onClick = {
                             haptics.segmentTick()
                             onOpenWorkers()
@@ -195,18 +205,21 @@ fun HomeScreen(
             }
 
             if (uiState.totalActiveWorkers == 0) {
-                Surface(
-                    color = NaaleduColors.PaperSubtle,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    IconWell(
+                        icon = NaaleduIcons.PersonAdd,
+                        ink = NaaleduColors.InkSecondary,
+                        surface = NaaleduColors.PaperSubtle,
+                    )
                     Text(
                         text = stringResource(R.string.home_no_workers_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NaaleduColors.InkSecondary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -223,93 +236,89 @@ private fun HomeHeader(
     onSelectFarm: (String) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
 ) {
-    Surface(color = NaaleduColors.CardSurface) {
-        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Box {
-                        Row(
-                            modifier = if (uiState.showFarmSwitcher) {
-                                Modifier
-                                    .defaultMinSize(minHeight = MinTouchTarget)
-                                    .clickable(role = Role.DropdownList) { onToggleFarmMenu(true) }
-                            } else {
-                                Modifier
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = uiState.farmName.ifBlank { stringResource(R.string.app_name) },
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = NaaleduColors.InkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (uiState.showFarmSwitcher) {
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = NaaleduIcons.ExpandMore,
-                                    contentDescription = stringResource(R.string.home_switch_farm),
-                                    tint = NaaleduColors.InkSecondary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                        }
-
+    Column(
+        modifier = Modifier
+            .background(NaaleduColors.PaperCanvas)
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NaaleduLogo(size = 40.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Box {
+                    Row(
+                        modifier = if (uiState.showFarmSwitcher) {
+                            Modifier
+                                .defaultMinSize(minHeight = MinTouchTarget)
+                                .clickable(role = Role.DropdownList) { onToggleFarmMenu(true) }
+                        } else {
+                            Modifier
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = uiState.farmName.ifBlank { stringResource(R.string.app_name) },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = NaaleduColors.InkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                         if (uiState.showFarmSwitcher) {
-                            DropdownMenu(
-                                expanded = showFarmMenu,
-                                onDismissRequest = { onToggleFarmMenu(false) },
-                                containerColor = NaaleduColors.CardSurface,
-                            ) {
-                                uiState.memberships.forEach { membership ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = membership.farmName,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = if (membership.farmId == uiState.activeFarmId) {
-                                                    NaaleduColors.PresentInk
-                                                } else {
-                                                    NaaleduColors.InkPrimary
-                                                },
-                                            )
-                                        },
-                                        leadingIcon = if (membership.farmId == uiState.activeFarmId) {
-                                            {
-                                                Icon(
-                                                    NaaleduIcons.Check,
-                                                    contentDescription = null,
-                                                    tint = NaaleduColors.PresentInk,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        onClick = { onSelectFarm(membership.farmId) },
-                                    )
-                                }
-                            }
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                imageVector = NaaleduIcons.ExpandMore,
+                                contentDescription = stringResource(R.string.home_switch_farm),
+                                tint = NaaleduColors.InkSecondary,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
 
-                    SyncStatusLine(syncStatus = uiState.syncStatus)
+                    if (uiState.showFarmSwitcher) {
+                        DropdownMenu(
+                            expanded = showFarmMenu,
+                            onDismissRequest = { onToggleFarmMenu(false) },
+                            containerColor = NaaleduColors.CardSurface,
+                        ) {
+                            uiState.memberships.forEach { membership ->
+                                val active = membership.farmId == uiState.activeFarmId
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = membership.farmName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = if (active) NaaleduColors.PresentInk else NaaleduColors.InkPrimary,
+                                        )
+                                    },
+                                    leadingIcon = if (active) {
+                                        {
+                                            Icon(
+                                                NaaleduIcons.Check,
+                                                contentDescription = null,
+                                                tint = NaaleduColors.PresentInk,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = { onSelectFarm(membership.farmId) },
+                                )
+                            }
+                        }
+                    }
                 }
-
-                LanguagePill(
-                    language = language,
-                    onToggle = onLanguageChange,
-                )
+                SyncStatusLine(syncStatus = uiState.syncStatus)
             }
-            HorizontalDivider(color = NaaleduColors.BorderHairline, thickness = 1.dp)
+            LanguagePill(language = language, onToggle = onLanguageChange)
         }
+        LedgerRule()
     }
 }
 
@@ -318,20 +327,22 @@ private fun HomeConflictBanner(
     count: Int,
     onCheckClick: () -> Unit,
 ) {
-    Surface(
+    TactileSurface(
         onClick = onCheckClick,
         color = NaaleduColors.WarningSurface,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.5.dp, NaaleduColors.WarningInk),
+        edgeColor = NaaleduColors.WarningInk,
+        lipColor = NaaleduColors.WarningInk.copy(alpha = 0.35f),
+        shape = NaaleduShape.Key,
+        cornerRadius = 14.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = MinTouchTarget)
-                .padding(14.dp),
+                .defaultMinSize(minHeight = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
                 imageVector = NaaleduIcons.Warning,
@@ -348,170 +359,189 @@ private fun HomeConflictBanner(
             Text(
                 text = stringResource(R.string.home_conflict_action),
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
                 color = NaaleduColors.WarningInk,
+            )
+            Icon(
+                imageVector = NaaleduIcons.ChevronRight,
+                contentDescription = null,
+                tint = NaaleduColors.WarningInk,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
 }
 
+/**
+ * Today strip: sits directly on the paper as a ruled ledger line (no card), whole strip tappable.
+ */
 @Composable
-private fun TodaySummaryCard(
+private fun TodayStrip(
     uiState: HomeUiState,
     language: AppLanguage,
     onClick: () -> Unit,
 ) {
     val cardCd = stringResource(R.string.home_today_card_cd)
-    Surface(
-        onClick = onClick,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(NaaleduShape.Key)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = cardCd },
-        shape = MaterialTheme.shapes.large,
-        color = NaaleduColors.CardSurface,
-        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.common_today),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NaaleduColors.InkSecondary,
-                    )
-                    Text(
-                        text = DateFormatter.dayAndShortDate(uiState.today, language),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = NaaleduColors.InkPrimary,
-                    )
-                }
-                Surface(
-                    color = NaaleduColors.PaperSubtle,
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.home_payday,
-                            stringResource(DateFormatter.dayOfWeekRes(uiState.settleDay)),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NaaleduColors.InkSecondary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.common_today),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NaaleduColors.InkMuted,
+                )
+                Text(
+                    text = DateFormatter.dayAndShortDate(uiState.today, language),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = NaaleduColors.InkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(NaaleduShape.Tag)
+                    .background(NaaleduColors.AdvanceSurface)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TodayCountPill(
-                    count = uiState.presentToday,
-                    label = stringResource(R.string.home_count_present),
-                    icon = NaaleduIcons.Check,
-                    ink = NaaleduColors.PresentInk,
-                    surface = NaaleduColors.PresentSurface,
-                    modifier = Modifier.weight(1f),
+                Icon(
+                    NaaleduIcons.Calendar,
+                    contentDescription = null,
+                    tint = NaaleduColors.AdvanceInk,
+                    modifier = Modifier.size(16.dp),
                 )
-                TodayCountPill(
-                    count = uiState.halfToday,
-                    label = stringResource(R.string.home_count_half),
-                    icon = NaaleduIcons.Half,
-                    ink = NaaleduColors.HalfInk,
-                    surface = NaaleduColors.HalfSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                TodayCountPill(
-                    count = uiState.notMarkedToday,
-                    label = stringResource(R.string.home_count_not_marked),
-                    icon = NaaleduIcons.EmptyCircle,
-                    ink = NaaleduColors.AbsentInk,
-                    surface = NaaleduColors.AbsentSurface,
-                    modifier = Modifier.weight(1f),
+                Text(
+                    text = stringResource(
+                        R.string.home_payday,
+                        stringResource(DateFormatter.dayOfWeekRes(uiState.settleDay)),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NaaleduColors.AdvanceInk,
+                    maxLines = 1,
                 )
             }
         }
+        LedgerRule(color = NaaleduColors.BorderStrong.copy(alpha = 0.5f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LedgerStat(
+                count = uiState.presentToday.toString(),
+                label = stringResource(R.string.home_count_present),
+                icon = NaaleduIcons.Check,
+                ink = NaaleduColors.PresentInk,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalHairline()
+            LedgerStat(
+                count = uiState.halfToday.toString(),
+                label = stringResource(R.string.home_count_half),
+                icon = NaaleduIcons.Half,
+                ink = NaaleduColors.HalfInk,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            )
+            VerticalHairline()
+            LedgerStat(
+                count = uiState.notMarkedToday.toString(),
+                label = stringResource(R.string.home_count_not_marked),
+                icon = NaaleduIcons.EmptyCircle,
+                ink = NaaleduColors.AbsentInk,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            )
+            Icon(
+                imageVector = NaaleduIcons.ChevronRight,
+                contentDescription = null,
+                tint = NaaleduColors.InkMuted,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        LedgerRule()
     }
 }
 
 @Composable
-private fun TodayCountPill(
-    count: Int,
+private fun VerticalHairline() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(NaaleduColors.BorderHairline),
+    )
+}
+
+/**
+ * Physical home tile: white face, 20dp padding, 36dp glyph top-left, bold title bottom-left and a soft
+ * tonal quarter-disc in the top-right corner that carries the tile's semantic colour.
+ */
+@Composable
+private fun HomeTile(
     label: String,
     icon: ImageVector,
     ink: Color,
-    surface: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = surface,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-                Text(text = count.toString(), style = NaaleduTheme.type.count, color = ink)
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeBigTileButton(
-    label: String,
-    icon: ImageVector,
-    containerColor: Color,
-    contentColor: Color,
-    border: BorderStroke?,
+    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    TactileSurface(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 116.dp),
-        shape = MaterialTheme.shapes.large,
-        color = containerColor,
-        contentColor = contentColor,
-        border = border,
+        modifier = modifier
+            .fillMaxHeight()
+            .defaultMinSize(minHeight = 148.dp),
+        edgeColor = NaaleduColors.BorderHairline,
+        lipColor = ink.copy(alpha = 0.28f),
     ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    drawCircle(
+                        color = accent,
+                        radius = 68.dp.toPx(),
+                        center = Offset(size.width, 0f),
+                    )
+                },
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .defaultMinSize(minHeight = 148.dp)
+                .padding(20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(30.dp),
+                tint = ink,
+                modifier = Modifier.size(36.dp),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
-                color = contentColor,
+                fontWeight = FontWeight.Bold,
+                color = NaaleduColors.InkPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -524,40 +554,48 @@ private fun WeekSoFarBottomStrip(
     amountPaise: Long,
     onSeeClick: () -> Unit,
 ) {
-    Surface(
-        color = NaaleduColors.CardSurface,
-        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
-    ) {
+    Column(Modifier.background(NaaleduColors.CardSurface)) {
+        LedgerRule()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            IconWell(
+                icon = NaaleduIcons.WeeklyPay,
+                ink = NaaleduColors.AdvanceInk,
+                surface = NaaleduColors.AdvanceSurface,
+                size = 44.dp,
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.home_week_so_far),
                     style = MaterialTheme.typography.bodySmall,
                     color = NaaleduColors.InkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = RupeeFormatter.format(amountPaise),
                     style = NaaleduTheme.type.amount,
-                    color = NaaleduColors.AdvanceInk,
+                    color = NaaleduColors.InkPrimary,
                 )
             }
             Button(
                 onClick = onSeeClick,
-                modifier = Modifier.defaultMinSize(minWidth = 84.dp, minHeight = MinTouchTarget),
-                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.defaultMinSize(minWidth = 88.dp, minHeight = MinTouchTarget),
+                shape = NaaleduShape.Key,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = NaaleduColors.AdvanceInk,
                     contentColor = NaaleduColors.CardSurface,
                 ),
             ) {
                 Text(stringResource(R.string.common_see), style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(4.dp))
+                Icon(NaaleduIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
     }

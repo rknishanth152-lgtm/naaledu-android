@@ -1,5 +1,20 @@
 package com.naaledu.app.ui.onboarding
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import com.naaledu.app.core.designsystem.IconWell
+import com.naaledu.app.core.designsystem.LedgerRule
+import com.naaledu.app.core.designsystem.NaaleduLogo
+import com.naaledu.app.core.designsystem.SectionLabel
+import com.naaledu.app.core.designsystem.TactileSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,12 +24,10 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -266,10 +279,12 @@ private fun WelcomeAndLanguageStep(
     language: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        BrandHeader()
         Text(
             text = stringResource(R.string.onb_welcome_title),
             style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
             color = NaaleduColors.InkPrimary,
         )
         Text(
@@ -278,15 +293,13 @@ private fun WelcomeAndLanguageStep(
             color = NaaleduColors.InkSecondary,
         )
 
-        Spacer(Modifier.height(8.dp))
+        LedgerRule(modifier = Modifier.padding(vertical = 6.dp))
 
-        Text(
-            text = stringResource(R.string.onb_choose_language),
-            style = MaterialTheme.typography.titleMedium,
-            color = NaaleduColors.InkPrimary,
-        )
+        SectionLabel(stringResource(R.string.onb_choose_language))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LanguageBigOption(
@@ -303,16 +316,51 @@ private fun WelcomeAndLanguageStep(
             )
         }
 
-        Surface(
-            color = NaaleduColors.CardSurface,
-            shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            IconWell(
+                icon = NaaleduIcons.SyncOk,
+                ink = NaaleduColors.PresentInk,
+                surface = NaaleduColors.PresentSurface,
+                size = 36.dp,
+                iconSize = 20.dp,
+            )
             Text(
                 text = stringResource(R.string.onb_sign_in_reason),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NaaleduColors.InkSecondary,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Warm brand header: logo mark beside the bilingual wordmark. */
+@Composable
+private fun BrandHeader() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(bottom = 4.dp),
+    ) {
+        NaaleduLogo(size = 64.dp)
+        Column {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = NaaleduColors.PresentInk,
+            )
+            Box(
+                Modifier
+                    .padding(top = 4.dp)
+                    .width(40.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(NaaleduColors.HalfFill),
             )
         }
     }
@@ -325,33 +373,34 @@ private fun LanguageBigOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    TactileSurface(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 64.dp),
-        shape = MaterialTheme.shapes.large,
+        modifier = modifier
+            .fillMaxHeight()
+            .defaultMinSize(minHeight = 72.dp),
         color = if (selected) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderStrong,
-        ),
+        edgeColor = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+        lipColor = if (selected) NaaleduColors.PresentInk.copy(alpha = 0.45f) else NaaleduColors.BorderHairline,
+        role = Role.RadioButton,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 72.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (selected) {
-                Icon(
-                    imageVector = NaaleduIcons.Check,
-                    contentDescription = null,
-                    tint = NaaleduColors.PresentInk,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-            }
+            Icon(
+                imageVector = if (selected) NaaleduIcons.Check else NaaleduIcons.EmptyCircle,
+                contentDescription = null,
+                tint = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderStrong,
+                modifier = Modifier.size(22.dp),
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = if (selected) NaaleduColors.PresentInk else NaaleduColors.InkPrimary,
             )
         }
@@ -364,53 +413,30 @@ private fun FarmChoiceStep(
     onJoinFarm: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        BrandHeader()
         Text(
             text = stringResource(R.string.onb_welcome_body),
             style = MaterialTheme.typography.bodyLarge,
             color = NaaleduColors.InkSecondary,
         )
-
-        Button(
+        Spacer(Modifier.height(4.dp))
+        FarmChoiceOption(
+            label = stringResource(R.string.onb_start_farm),
+            icon = NaaleduIcons.Plus,
+            ink = NaaleduColors.PresentInk,
+            surface = NaaleduColors.PresentSurface,
             onClick = onStartFarm,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 76.dp),
-            shape = MaterialTheme.shapes.large,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = NaaleduColors.PresentInk,
-                contentColor = NaaleduColors.CardSurface,
-            ),
-        ) {
-            Icon(NaaleduIcons.Plus, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.onb_start_farm),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-
-        OutlinedButton(
+        )
+        FarmChoiceOption(
+            label = stringResource(R.string.onb_join_farm),
+            icon = NaaleduIcons.QrCode,
+            ink = NaaleduColors.AdvanceInk,
+            surface = NaaleduColors.AdvanceSurface,
             onClick = onJoinFarm,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 76.dp),
-            shape = MaterialTheme.shapes.large,
-            border = BorderStroke(2.dp, NaaleduColors.AdvanceInk),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = NaaleduColors.AdvanceSurface,
-                contentColor = NaaleduColors.AdvanceInk,
-            ),
-        ) {
-            Icon(NaaleduIcons.QrCode, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.onb_join_farm),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         TextButton(
             onClick = onSignOut,
@@ -421,6 +447,40 @@ private fun FarmChoiceStep(
                 style = MaterialTheme.typography.labelLarge,
                 color = NaaleduColors.InkSecondary,
             )
+        }
+    }
+}
+
+@Composable
+private fun FarmChoiceOption(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    ink: androidx.compose.ui.graphics.Color,
+    surface: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    TactileSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        lipColor = ink.copy(alpha = 0.3f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 80.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            IconWell(icon = icon, ink = ink, surface = surface, size = 52.dp, iconSize = 28.dp)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = NaaleduColors.InkPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(NaaleduIcons.ChevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
         }
     }
 }

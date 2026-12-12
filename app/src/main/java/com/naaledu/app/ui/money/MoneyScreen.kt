@@ -1,5 +1,34 @@
 package com.naaledu.app.ui.money
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import com.naaledu.app.core.designsystem.LedgerRule
+import com.naaledu.app.core.designsystem.NaaleduShape
+import com.naaledu.app.core.designsystem.SectionLabel
+import com.naaledu.app.core.designsystem.TactileSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +47,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -48,7 +76,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -85,6 +112,7 @@ fun MoneyScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberFarmHaptics()
+    val focusManager = LocalFocusManager.current
     val gridColumns = rememberWorkerGridColumns()
 
     Scaffold(
@@ -148,6 +176,7 @@ fun MoneyScreen(
                 Text(
                     text = stringResource(R.string.money_pick_worker),
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     color = NaaleduColors.InkPrimary,
                 )
                 if (uiState.workers.isEmpty()) {
@@ -172,30 +201,33 @@ fun MoneyScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minWidth = 88.dp, minHeight = 112.dp)
-                                    .clip(MaterialTheme.shapes.medium)
+                                    .clip(NaaleduShape.Tile)
                                     .clickable(role = Role.Button) {
                                         haptics.segmentTick()
                                         viewModel.selectWorker(choice.worker.id)
                                     },
-                                shape = MaterialTheme.shapes.medium,
-                                color = NaaleduColors.CardSurface,
+                                shape = NaaleduShape.Tile,
+                                color = NaaleduColors.PaperCanvas,
                                 border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(8.dp),
+                                    modifier = Modifier.padding(6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    WorkerAvatar(
-                                        name = choice.worker.name,
-                                        groupColor = NaaleduColors.group(choice.groupColor),
-                                        contentDescription = null,
-                                        photoFile = choice.photoFile,
-                                        size = 56.dp,
-                                    )
+                                    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                                        WorkerAvatar(
+                                            name = choice.worker.name,
+                                            groupColor = NaaleduColors.group(choice.groupColor),
+                                            contentDescription = null,
+                                            photoFile = choice.photoFile,
+                                            size = maxWidth,
+                                            square = true,
+                                        )
+                                    }
                                     Text(
                                         text = choice.worker.name,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = NaaleduColors.InkPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -219,15 +251,11 @@ fun MoneyScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Selected worker header strip with visible "Change" button
-                Surface(
-                    color = NaaleduColors.CardSurface,
-                    shape = MaterialTheme.shapes.large,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
-                ) {
+                Column {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -236,12 +264,14 @@ fun MoneyScreen(
                             groupColor = NaaleduColors.group(workerChoice.groupColor),
                             contentDescription = null,
                             photoFile = workerChoice.photoFile,
-                            size = 48.dp,
+                            size = 56.dp,
+                            square = true,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = workerChoice.worker.name,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = NaaleduColors.InkPrimary,
                             )
                             Text(
@@ -256,11 +286,14 @@ fun MoneyScreen(
                                 viewModel.clearWorkerSelection()
                             },
                             modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = NaaleduShape.Key,
+                            border = BorderStroke(1.5.dp, NaaleduColors.BorderHairline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
                         ) {
-                            Text(stringResource(R.string.money_change_worker))
+                            Text(stringResource(R.string.money_change_worker), style = MaterialTheme.typography.labelLarge)
                         }
                     }
+                    LedgerRule()
                 }
 
                 // Date picker within this week
@@ -332,32 +365,66 @@ fun MoneyScreen(
                 }
 
                 // Hero amount display
-                Surface(
-                    color = NaaleduColors.CardSurface,
-                    shape = MaterialTheme.shapes.large,
-                    border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
+                val heroInk = when (uiState.selectedType) {
+                    MoneyType.EXTRA -> NaaleduColors.PresentInk
+                    MoneyType.CUT -> NaaleduColors.CutInk
+                    MoneyType.ADVANCE -> NaaleduColors.AdvanceInk
+                }
+                val heroSurface = when (uiState.selectedType) {
+                    MoneyType.EXTRA -> NaaleduColors.PresentSurface
+                    MoneyType.CUT -> NaaleduColors.CutSurface
+                    MoneyType.ADVANCE -> NaaleduColors.AdvanceSurface
+                }
+                val heroIcon = when (uiState.selectedType) {
+                    MoneyType.EXTRA -> NaaleduIcons.Extra
+                    MoneyType.CUT -> NaaleduIcons.Minus
+                    MoneyType.ADVANCE -> NaaleduIcons.Cash
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .clip(NaaleduShape.Key)
+                        .background(heroSurface),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Box(
+                        Modifier
+                            .width(6.dp)
+                            .fillMaxHeight()
+                            .background(heroInk),
+                    )
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 14.dp, horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .weight(1f)
+                            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Icon(heroIcon, contentDescription = null, tint = heroInk, modifier = Modifier.size(26.dp))
                         Text(
                             text = stringResource(R.string.money_amount_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NaaleduColors.InkSecondary,
-                        )
-                        Text(
-                            text = RupeeFormatter.format(uiState.amountPaise),
-                            style = NaaleduTheme.type.amountHero,
-                            color = when (uiState.selectedType) {
-                                MoneyType.EXTRA -> NaaleduColors.PresentInk
-                                MoneyType.CUT -> NaaleduColors.CutInk
-                                MoneyType.ADVANCE -> NaaleduColors.AdvanceInk
-                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = heroInk,
+                            maxLines = 1,
                         )
                     }
+                    AmountInputField(
+                        digits = uiState.amountDigits,
+                        ink = heroInk,
+                        onDigitsChange = { typed ->
+                            // Drive the existing ViewModel API: rebuild the amount digit by digit.
+                            val clean = typed.filter(Char::isDigit).trimStart('0')
+                            viewModel.onClear()
+                            var accepted = true
+                            clean.take(MAX_AMOUNT_DIGITS + 1).forEach { ch ->
+                                if (!viewModel.onDigit(ch - '0')) accepted = false
+                            }
+                            if (!accepted) haptics.reject()
+                        },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .padding(end = 16.dp, top = 10.dp, bottom = 10.dp),
+                    )
                 }
 
                 // Quick amount chips: ₹50 / ₹100 / ₹200 / ₹500
@@ -369,14 +436,15 @@ fun MoneyScreen(
                         Surface(
                             onClick = {
                                 haptics.keyPress()
+                                focusManager.clearFocus()
                                 viewModel.onQuickAmount(rupees)
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = MinTouchTarget),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(12.dp),
                             color = NaaleduColors.PaperSubtle,
-                            border = BorderStroke(1.dp, NaaleduColors.BorderStrong),
+                            border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
                                 Text(
@@ -389,28 +457,10 @@ fun MoneyScreen(
                     }
                 }
 
-                // Big custom 0–9 numpad with C & ⌫
-                CustomRupeeNumpad(
-                    onDigit = { digit ->
-                        if (viewModel.onDigit(digit)) haptics.keyPress() else haptics.reject()
-                    },
-                    onClear = {
-                        haptics.keyPress()
-                        viewModel.onClear()
-                    },
-                    onBackspace = {
-                        haptics.keyPress()
-                        viewModel.onBackspace()
-                    },
-                )
 
                 // Context-aware Reason chips
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.money_reason_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NaaleduColors.InkSecondary,
-                    )
+                    SectionLabel(stringResource(R.string.money_reason_label))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -423,7 +473,7 @@ fun MoneyScreen(
                                     viewModel.selectReason(reason)
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (selected) NaaleduColors.InkPrimary else NaaleduColors.CardSurface,
                                 border = BorderStroke(
                                     1.dp,
@@ -532,7 +582,7 @@ private fun WeekDateChipRow(
             Surface(
                 onClick = { onSelectDate(date) },
                 modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(12.dp),
                 color = if (selected) NaaleduColors.InkPrimary else NaaleduColors.CardSurface,
                 border = BorderStroke(
                     1.dp,
@@ -561,12 +611,14 @@ private fun MoneyTypeSelector(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             MoneyTypeButton(
                 label = stringResource(R.string.money_type_extra),
-                icon = NaaleduIcons.Plus,
+                icon = NaaleduIcons.Extra,
                 selected = selectedType == MoneyType.EXTRA,
                 ink = NaaleduColors.PresentInk,
                 surface = NaaleduColors.PresentSurface,
@@ -615,123 +667,119 @@ private fun MoneyTypeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    TactileSurface(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 56.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) ink else surface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, ink),
+        modifier = modifier
+            .fillMaxHeight()
+            .defaultMinSize(minHeight = 64.dp),
+        color = if (selected) ink else NaaleduColors.CardSurface,
+        edgeColor = if (selected) ink else ink.copy(alpha = 0.4f),
+        lipColor = ink.copy(alpha = if (selected) 0.55f else 0.22f),
+        shape = NaaleduShape.Key,
+        cornerRadius = 14.dp,
+        role = Role.RadioButton,
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (selected) NaaleduColors.CardSurface else ink,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(24.dp),
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = if (selected) NaaleduColors.CardSurface else ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-private fun CustomRupeeNumpad(
-    onDigit: (Int) -> Unit,
-    onClear: () -> Unit,
-    onBackspace: () -> Unit,
-) {
-    val rows = listOf(
-        listOf(1, 2, 3),
-        listOf(4, 5, 6),
-        listOf(7, 8, 9),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { rowDigits ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                rowDigits.forEach { digit ->
-                    NumpadKey(
-                        onClick = { onDigit(digit) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = digit.toString(),
-                            style = NaaleduTheme.type.count,
-                            color = NaaleduColors.InkPrimary,
-                        )
-                    }
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NumpadKey(
-                onClick = onClear,
-                containerColor = NaaleduColors.PaperSubtle,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = stringResource(R.string.money_key_clear),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = NaaleduColors.CutInk,
-                )
-            }
-            NumpadKey(
-                onClick = { onDigit(0) },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = "0",
-                    style = NaaleduTheme.type.count,
-                    color = NaaleduColors.InkPrimary,
-                )
-            }
-            NumpadKey(
-                onClick = onBackspace,
-                containerColor = NaaleduColors.PaperSubtle,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = NaaleduIcons.Backspace,
-                    contentDescription = stringResource(R.string.money_key_backspace_cd),
-                    tint = NaaleduColors.InkPrimary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+        if (!selected) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(surface),
+            )
         }
     }
 }
 
+private const val MAX_AMOUNT_DIGITS = 5
+
+/**
+ * Amount entry using the phone's own number keyboard. Shows "₹" and Indian digit grouping
+ * (₹12,500) while typing; the underlying value stays plain rupee digits.
+ */
 @Composable
-private fun NumpadKey(
-    onClick: () -> Unit,
+private fun AmountInputField(
+    digits: String,
+    ink: androidx.compose.ui.graphics.Color,
+    onDigitsChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = NaaleduColors.CardSurface,
-    content: @Composable () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 56.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor,
-        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
-            content()
+    val focusManager = LocalFocusManager.current
+    val amountCd = stringResource(R.string.money_amount_label)
+    // Keep the caret at the end: amounts are typed and deleted from the right.
+    val fieldValue = TextFieldValue(text = digits, selection = TextRange(digits.length))
+    val heroStyle = NaaleduTheme.type.amountHero.copy(color = ink, textAlign = TextAlign.End)
+    BasicTextField(
+        value = fieldValue,
+        onValueChange = { onDigitsChange(it.text) },
+        singleLine = true,
+        textStyle = heroStyle,
+        cursorBrush = SolidColor(ink),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        visualTransformation = IndianGroupingTransformation,
+        modifier = modifier
+            .defaultMinSize(minHeight = MinTouchTarget)
+            .semantics { contentDescription = amountCd },
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.CenterEnd, modifier = Modifier.fillMaxWidth()) {
+                if (digits.isEmpty()) {
+                    Text(text = "₹0", style = heroStyle.copy(color = ink.copy(alpha = 0.35f)))
+                }
+                inner()
+            }
+        },
+    )
+}
+
+/** Displays plain digits as "₹" + Indian grouping (₹1,20,000) and maps the caret correctly. */
+private object IndianGroupingTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val out = StringBuilder("₹")
+        val origToOut = IntArray(raw.length + 1)
+        raw.forEachIndexed { i, c ->
+            val fromEnd = raw.length - i
+            if (i > 0 && (fromEnd == 3 || (fromEnd > 3 && (fromEnd - 3) % 2 == 0))) out.append(',')
+            origToOut[i] = out.length
+            out.append(c)
         }
+        origToOut[raw.length] = out.length
+        val outToOrig = IntArray(out.length + 1)
+        var o = 0
+        for (j in 0..out.length) {
+            while (o < raw.length && origToOut[o] < j) o++
+            outToOrig[j] = o
+        }
+        return TransformedText(
+            AnnotatedString(out.toString()),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int): Int = origToOut[offset.coerceIn(0, raw.length)]
+                override fun transformedToOriginal(offset: Int): Int = outToOrig[offset.coerceIn(0, out.length)]
+            },
+        )
     }
 }

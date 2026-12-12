@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive foreground: cotton ledger sheet, turmeric fold, stamped check, rupee coin. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="@color/brand_cotton" android:pathData="M37,30H61L71,40V74a4,4 0 0 1 -4,4H37a4,4 0 0 1 -4,-4V34a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/brand_turmeric" android:pathData="M61,30V37a3,3 0 0 0 3,3H71z" />
+    <path android:fillColor="#00000000" android:strokeColor="@color/brand_rule" android:strokeWidth="2.2"
+        android:strokeLineCap="round" android:pathData="M39.5,38.5H54M39.5,67H57M39.5,72.5H51" />
+    <path android:fillColor="#00000000" android:strokeColor="@color/brand_paddy" android:strokeWidth="6.4"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M40.5,52.5L48.5,60.5L63.5,44" />
+    <path android:fillColor="@color/brand_turmeric" android:strokeColor="@color/brand_cotton" android:strokeWidth="3"
+        android:pathData="M69,61a10,10 0 1,1 0,20a10,10 0 1,1 0,-20z" />
+    <path android:fillColor="#00000000" android:strokeColor="@color/brand_paddy_deep" android:strokeWidth="2.2"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M65,66.2H73M65,69.6H73M66,66.2c4.2,0 4.2,6.6 0,6.6H65L71.4,78" />
+</vector>

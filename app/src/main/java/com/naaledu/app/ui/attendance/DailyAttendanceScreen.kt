@@ -4,6 +4,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.font.FontWeight
+import com.naaledu.app.core.designsystem.CornerStampBadge
+import com.naaledu.app.core.designsystem.NaaleduShape
+import com.naaledu.app.core.designsystem.SectionLabel
+import com.naaledu.app.core.designsystem.SegmentOption
+import com.naaledu.app.core.designsystem.SegmentedToggle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -321,8 +331,9 @@ private fun AttendanceStep1Content(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = MinTouchTarget),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderStrong),
+                    shape = NaaleduShape.Key,
+                    border = BorderStroke(1.5.dp, NaaleduColors.BorderHairline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = NaaleduColors.CardSurface, contentColor = NaaleduColors.InkPrimary),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     Text(
@@ -342,8 +353,8 @@ private fun AttendanceStep1Content(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = MinTouchTarget),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, NaaleduColors.PresentInk),
+                    shape = NaaleduShape.Key,
+                    border = BorderStroke(1.5.dp, NaaleduColors.PresentInk),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = NaaleduColors.PresentSurface,
                         contentColor = NaaleduColors.PresentInk,
@@ -434,9 +445,8 @@ private fun DateSelectorBar(
     onNextDay: () -> Unit,
 ) {
     Surface(
-        color = NaaleduColors.CardSurface,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+        color = NaaleduColors.PaperSubtle,
+        shape = RoundedCornerShape(16.dp),
     ) {
         Row(
             modifier = Modifier
@@ -461,6 +471,7 @@ private fun DateSelectorBar(
                 Text(
                     text = DateFormatter.dayAndShortDate(selectedDate, language),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = NaaleduColors.InkPrimary,
                 )
                 if (selectedDate == today) {
@@ -492,77 +503,27 @@ private fun ModeSelectorBar(
     onModeChange: (AttendanceMark) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.att_mode_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = NaaleduColors.InkSecondary,
+        SectionLabel(stringResource(R.string.att_mode_label))
+        SegmentedToggle(
+            options = listOf(
+                SegmentOption(
+                    value = AttendanceMark.PRESENT,
+                    label = stringResource(R.string.att_mode_present),
+                    icon = NaaleduIcons.Check,
+                    fill = NaaleduColors.PresentInk,
+                    ink = NaaleduColors.PresentInk,
+                ),
+                SegmentOption(
+                    value = AttendanceMark.HALF,
+                    label = stringResource(R.string.att_mode_half),
+                    icon = NaaleduIcons.Half,
+                    fill = NaaleduColors.HalfFill,
+                    ink = NaaleduColors.HalfInk,
+                ),
+            ),
+            selected = activeMode,
+            onSelect = onModeChange,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ModeButton(
-                label = stringResource(R.string.att_mode_present),
-                icon = NaaleduIcons.Check,
-                selected = activeMode == AttendanceMark.PRESENT,
-                selectedContainer = NaaleduColors.PresentInk,
-                unselectedSurface = NaaleduColors.PresentSurface,
-                unselectedInk = NaaleduColors.PresentInk,
-                onClick = { onModeChange(AttendanceMark.PRESENT) },
-                modifier = Modifier.weight(1f),
-            )
-            ModeButton(
-                label = stringResource(R.string.att_mode_half),
-                icon = NaaleduIcons.Half,
-                selected = activeMode == AttendanceMark.HALF,
-                selectedContainer = NaaleduColors.HalfFill,
-                unselectedSurface = NaaleduColors.HalfSurface,
-                unselectedInk = NaaleduColors.HalfInk,
-                onClick = { onModeChange(AttendanceMark.HALF) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModeButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    selectedContainer: Color,
-    unselectedSurface: Color,
-    unselectedInk: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = MinTouchTarget),
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) selectedContainer else unselectedSurface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, selectedContainer),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) NaaleduColors.CardSurface else unselectedInk,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) NaaleduColors.CardSurface else unselectedInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
@@ -575,7 +536,7 @@ private fun AttendanceWorkerGridTile(
     val scale = remember(tile.worker.id) { Animatable(1f) }
     LaunchedEffect(tile.mark) {
         if (!reduceMotion && tile.mark != AttendanceMark.ABSENT) {
-            scale.snapTo(0.93f)
+            scale.snapTo(0.6f)
             scale.animateTo(1f, animationSpec = NaaleduMotion.StampSpring)
         } else {
             scale.snapTo(1f)
@@ -596,79 +557,78 @@ private fun AttendanceWorkerGridTile(
         else -> stringResource(R.string.state_absent)
     }
     val tileCd = stringResource(R.string.att_tile_cd, tile.worker.name, stateLabel)
+    val marked = state != SemanticState.ABSENT
+    val stateIcon = if (tile.isLocked) NaaleduIcons.Lock else NaaleduIcons.forState(state)
+    val tagInk = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink
 
-    val cardBg = when {
-        tile.hasConflict -> NaaleduColors.WarningSurface
-        tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentSurface
-        tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfSurface
-        else -> NaaleduColors.CardSurface
-    }
-    val borderColor = when {
-        tile.hasConflict -> NaaleduColors.WarningInk
-        tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentInk
-        tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfFill
-        else -> NaaleduColors.BorderHairline
-    }
-
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minWidth = 88.dp, minHeight = 128.dp)
-            .graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            }
-            .clip(MaterialTheme.shapes.medium)
+            .defaultMinSize(minWidth = 88.dp)
+            .clip(NaaleduShape.Tile)
+            .background(if (marked) state.surface else androidx.compose.ui.graphics.Color.Transparent)
+            .border(
+                width = if (marked) 1.5.dp else 1.dp,
+                color = if (marked) state.fill.copy(alpha = 0.55f) else NaaleduColors.BorderHairline,
+                shape = NaaleduShape.Tile,
+            )
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = tileCd },
-        shape = MaterialTheme.shapes.medium,
-        color = cardBg,
-        border = BorderStroke(if (tile.mark != AttendanceMark.ABSENT || tile.hasConflict) 2.dp else 1.dp, borderColor),
+            .semantics { contentDescription = tileCd }
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
         ) {
             WorkerAvatar(
                 name = tile.worker.name,
                 groupColor = NaaleduColors.group(tile.groupColor),
                 contentDescription = null,
                 photoFile = tile.photoFile,
-                size = 56.dp,
-                faded = tile.mark == AttendanceMark.ABSENT && !tile.hasConflict,
+                size = maxWidth,
+                faded = !marked,
+                square = true,
             )
-            Text(
-                text = tile.worker.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = NaaleduColors.InkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            // Colour + Icon + Text badge on every tile
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (tile.isLocked) NaaleduColors.AbsentSurface else state.surface)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(
-                    imageVector = if (tile.isLocked) NaaleduIcons.Lock else NaaleduIcons.forState(state),
-                    contentDescription = null,
-                    tint = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stateLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (marked || tile.isLocked) {
+                CornerStampBadge(
+                    fill = if (tile.isLocked) NaaleduColors.AbsentInk else state.fill,
+                    icon = stateIcon,
+                    size = 30.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .graphicsLayer {
+                            scaleX = scale.value
+                            scaleY = scale.value
+                        },
                 )
             }
+        }
+        Text(
+            text = tile.worker.name,
+            style = MaterialTheme.typography.labelLarge,
+            color = NaaleduColors.InkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        // Colour + Icon + Text on every tile (never colour alone)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(stateIcon, contentDescription = null, tint = tagInk, modifier = Modifier.size(15.dp))
+            Text(
+                text = stateLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (marked) FontWeight.Bold else FontWeight.Medium,
+                color = tagInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -807,32 +767,27 @@ private fun Step2CountCard(
     state: SemanticState,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        color = state.surface,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, state.ink.copy(alpha = 0.35f)),
+    Column(
+        modifier = modifier
+            .clip(NaaleduShape.Key)
+            .background(state.surface)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = NaaleduIcons.forState(state),
-                contentDescription = null,
-                tint = state.ink,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(text = count.toString(), style = NaaleduTheme.type.amount, color = state.ink)
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = state.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Icon(
+            imageVector = NaaleduIcons.forState(state),
+            contentDescription = null,
+            tint = state.ink,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(text = count.toString(), style = NaaleduTheme.type.amount, color = state.ink)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = state.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -841,29 +796,31 @@ private fun WorkerSummaryChip(
     tile: AttendanceWorkerTile,
     state: SemanticState,
 ) {
-    Surface(
-        color = state.surface,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, state.ink.copy(alpha = 0.3f)),
+    Row(
+        modifier = Modifier
+            .clip(NaaleduShape.Key)
+            .background(NaaleduColors.CardSurface)
+            .border(1.dp, NaaleduColors.BorderHairline, NaaleduShape.Key)
+            .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Box {
             WorkerAvatar(
                 name = tile.worker.name,
                 groupColor = NaaleduColors.group(tile.groupColor),
                 contentDescription = null,
                 photoFile = tile.photoFile,
-                size = 34.dp,
-            )
-            Text(
-                text = tile.worker.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NaaleduColors.InkPrimary,
+                size = 44.dp,
+                square = true,
             )
         }
+        Icon(NaaleduIcons.forState(state), contentDescription = null, tint = state.ink, modifier = Modifier.size(16.dp))
+        Text(
+            text = tile.worker.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = NaaleduColors.InkPrimary,
+        )
     }
 }
 

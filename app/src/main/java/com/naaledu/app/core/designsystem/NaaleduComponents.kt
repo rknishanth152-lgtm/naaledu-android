@@ -102,15 +102,15 @@ fun StateBadge(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(NaaleduShape.Tag)
             .background(state.surface)
-            .border(1.dp, state.ink.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .border(1.dp, state.ink.copy(alpha = 0.3f), NaaleduShape.Tag)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = state.ink, modifier = Modifier.size(18.dp))
-        Text(text = text, color = state.ink, style = MaterialTheme.typography.labelMedium)
+        Text(text = text, color = state.ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -127,15 +127,20 @@ fun WorkerAvatar(
     photoFile: File? = null,
     size: Dp = 60.dp,
     faded: Boolean = false,
+    square: Boolean = false,
 ) {
     val initial = remember(name) { firstGrapheme(name) }
+    val outer = if (square) NaaleduShape.Photo else CircleShape
+    val inner = if (square) RoundedCornerShape(10.dp) else CircleShape
     Box(
         modifier = modifier
             .size(size)
-            .graphicsLayer { alpha = if (faded) 0.55f else 1f }
-            .border(3.dp, groupColor, CircleShape)
-            .padding(5.dp)
-            .clip(CircleShape)
+            .graphicsLayer { alpha = if (faded) 0.5f else 1f }
+            .clip(outer)
+            .background(NaaleduColors.CardSurface)
+            .border(3.dp, groupColor, outer)
+            .padding(if (square) 4.dp else 5.dp)
+            .clip(inner)
             .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
@@ -150,13 +155,13 @@ fun WorkerAvatar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(groupColor),
+                    .background(if (square) groupColor.copy(alpha = 0.12f) else groupColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = initial,
-                    color = NaaleduColors.CardSurface,
-                    style = MaterialTheme.typography.titleLarge,
+                    color = if (square) groupColor else NaaleduColors.CardSurface,
+                    style = if (square && size >= 64.dp) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
             }

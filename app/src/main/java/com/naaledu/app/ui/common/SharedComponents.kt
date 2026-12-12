@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naaledu.app.R
@@ -65,7 +66,7 @@ fun NaaleduTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Surface(
-        color = NaaleduColors.CardSurface,
+        color = NaaleduColors.PaperCanvas,
         contentColor = NaaleduColors.InkPrimary,
     ) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
@@ -73,7 +74,7 @@ fun NaaleduTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
@@ -99,6 +100,7 @@ fun NaaleduTopBar(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -136,17 +138,17 @@ fun LanguagePill(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = MinTouchTarget)
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button) { onToggle(nextLanguage) }
             .semantics { contentDescription = switchCd },
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(12.dp),
         color = NaaleduColors.PaperSubtle,
-        border = BorderStroke(1.dp, NaaleduColors.BorderStrong),
+        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             LanguageChipSegment(
                 label = stringResource(R.string.lang_english),
@@ -164,9 +166,10 @@ fun LanguagePill(
 private fun LanguageChipSegment(label: String, selected: Boolean) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(9.dp))
             .background(if (selected) NaaleduColors.InkPrimary else Color.Transparent)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .defaultMinSize(minHeight = 40.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -226,7 +229,7 @@ fun GroupColorDot(
     Box(
         modifier = modifier
             .size(14.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(4.dp))
             .background(NaaleduColors.group(color)),
     )
 }

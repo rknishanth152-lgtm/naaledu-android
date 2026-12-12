@@ -122,9 +122,6 @@
     <string name="money_explain_advance">இப்போது கொடுக்கும் பணம், சம்பள நாளில் கழியும்</string>
     <string name="money_amount_label">தொகை</string>
     <string name="money_quick_amounts">விரைவுத் தொகைகள்</string>
-    <string name="money_key_clear">C</string>
-    <string name="money_key_clear_cd">தொகையை அழி</string>
-    <string name="money_key_backspace_cd">ஒரு இலக்கத்தை நீக்கு</string>
     <string name="money_reason_label">காரணம் (விருப்பம்)</string>
     <string name="money_note_hint">சிறு குறிப்பை எழுதுங்கள் அல்லது பேசுங்கள்</string>
     <string name="money_save_extra">கூடுதல் சேர் · %1$s</string>
