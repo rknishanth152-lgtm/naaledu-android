@@ -231,11 +231,6 @@ class MainActivity : ComponentActivity() {
                                                     backStack.clear()
                                                     backStack.add(NaaleduRoute.Home)
                                                 },
-                                                onEnterDemoMode = {
-                                                    appViewModel.enterDemoMode()
-                                                    backStack.clear()
-                                                    backStack.add(NaaleduRoute.Home)
-                                                },
                                                 onBack = if (route.allowBackToHome) ::navigateBackHome else null,
                                                 onSignOut = appViewModel::signOut,
                                             )

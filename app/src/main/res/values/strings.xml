@@ -338,7 +338,6 @@
     <string name="date_tomorrow_option">Tomorrow (%1$s)</string>
     <string name="error_qr_scan_failed">Could not read QR code. Try typing the 6-digit code.</string>
     <string name="conflict_resolve_title">Check attendance</string>
-    <string name="onb_demo_preview">Preview all 6 screens (Demo)</string>
     <string name="worker_step_wage">Daily wage?</string>
     <string name="worker_wage_hint">Cash paid for one full day. Half day is half of this.</string>
     <string name="worker_wage_label">Daily wage in rupees</string>

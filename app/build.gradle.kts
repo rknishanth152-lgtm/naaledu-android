@@ -32,6 +32,9 @@ android {
             // (no toObject reflection); Hilt, Compose, Firebase and Credential Manager ship consumer rules.
             isMinifyEnabled = true
             isShrinkResources = true
+            // Signed with the debug keystore whose SHA-1/SHA-256 is registered in Firebase,
+            // so the release APK installs directly and Google Sign-In works.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

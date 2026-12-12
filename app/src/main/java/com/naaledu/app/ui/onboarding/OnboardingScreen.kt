@@ -63,7 +63,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.naaledu.app.BuildConfig
 import com.naaledu.app.R
 import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
@@ -86,7 +85,6 @@ fun OnboardingScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onDismissAccessRevoked: () -> Unit,
     onFarmReady: () -> Unit,
-    onEnterDemoMode: () -> Unit,
     onBack: (() -> Unit)?,
     onSignOut: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel(),
@@ -129,10 +127,6 @@ fun OnboardingScreen(
                 onGoogleSignIn = {
                     haptics.segmentTick()
                     viewModel.signInWithGoogle(context)
-                },
-                onEnterDemoMode = {
-                    haptics.confirm()
-                    onEnterDemoMode()
                 },
                 onCreateFarm = {
                     viewModel.createFarm {
@@ -609,14 +603,10 @@ private fun OnboardingBottomBar(
     authUser: AuthUser?,
     uiState: OnboardingUiState,
     onGoogleSignIn: () -> Unit,
-    onEnterDemoMode: () -> Unit,
     onCreateFarm: () -> Unit,
     onJoinFarm: () -> Unit,
 ) {
-    // Debug builds also offer the in-memory demo to a signed-in user on the choose screen (QA walks
-    // without touching the real farm). BuildConfig.DEBUG is a compile-time false in release.
-    val showDebugDemoOnly = BuildConfig.DEBUG && authUser != null && uiState.mode == OnboardingMode.CHOOSE
-    val showCta = authUser == null || uiState.mode != OnboardingMode.CHOOSE || showDebugDemoOnly
+    val showCta = authUser == null || uiState.mode != OnboardingMode.CHOOSE
     if (!showCta) return
 
     Surface(color = NaaleduColors.PaperCanvas) {
@@ -656,9 +646,7 @@ private fun OnboardingBottomBar(
                             onClick = onGoogleSignIn,
                             containerColor = NaaleduColors.PresentInk,
                         )
-                        if (BuildConfig.DEBUG) DebugDemoButton(onEnterDemoMode)
                     }
-                    showDebugDemoOnly -> DebugDemoButton(onEnterDemoMode)
                     uiState.mode == OnboardingMode.START_FARM -> PrimaryBottomButton(
                         text = stringResource(R.string.onb_create_button),
                         onClick = onCreateFarm,
@@ -674,28 +662,5 @@ private fun OnboardingBottomBar(
                 }
             }
         }
-    }
-}
-
-/** Debug-only entry to the in-memory demo. Never composed in release (BuildConfig.DEBUG == false). */
-@Composable
-private fun DebugDemoButton(onEnterDemoMode: () -> Unit) {
-    OutlinedButton(
-        onClick = onEnterDemoMode,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = MinTouchTarget),
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = NaaleduColors.AdvanceSurface,
-            contentColor = NaaleduColors.AdvanceInk,
-        ),
-    ) {
-        Text(
-            text = stringResource(R.string.onb_demo_preview),
-            style = MaterialTheme.typography.labelLarge,
-            textAlign = TextAlign.Center,
-        )
     }
 }

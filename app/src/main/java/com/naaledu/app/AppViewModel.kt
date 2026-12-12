@@ -99,10 +99,6 @@ class AppViewModel @Inject constructor(
         farmSessionSource.clearAccessRevokedNotice()
     }
 
-    fun enterDemoMode() {
-        demoSandbox.enter()
-    }
-
     fun signOut() {
         viewModelScope.launch {
             undoManager.clear()

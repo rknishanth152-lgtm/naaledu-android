@@ -338,7 +338,6 @@
     <string name="date_tomorrow_option">நாளை (%1$s)</string>
     <string name="error_qr_scan_failed">QR குறியீட்டைப் படிக்க முடியவில்லை. 6 இலக்கக் குறியீட்டை உள்ளிடுங்கள்.</string>
     <string name="conflict_resolve_title">வருகையைச் சரிபார்</string>
-    <string name="onb_demo_preview">6 திரைகளையும் பார் (மாதிரி)</string>
     <string name="worker_step_wage">தினக் கூலி எவ்வளவு?</string>
     <string name="worker_wage_hint">ஒரு முழு நாளுக்கான பணம். அரை நாளுக்கு இதில் பாதி.</string>
     <string name="worker_wage_label">தினக் கூலி (ரூபாய்)</string>
