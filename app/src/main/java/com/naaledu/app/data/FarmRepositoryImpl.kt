@@ -23,9 +23,12 @@ import com.naaledu.app.domain.repository.FarmMembership
 import com.naaledu.app.domain.repository.FarmRepository
 import com.naaledu.app.domain.repository.InvalidInviteCodeException
 import com.naaledu.app.domain.repository.OfflineJoinRequiredException
+import com.naaledu.app.domain.repository.WorkerDeleteOutcome
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import java.security.SecureRandom
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -45,20 +48,41 @@ class FarmRepositoryImpl @Inject constructor(
 
     override fun observeMemberships(uid: String): Flow<List<FarmMembership>> = callbackFlow {
         val sourceKey = "memberships:$uid"
+        var deliveredAny = false
         val registration = firestore.collection("users")
             .document(uid)
             .collection("memberships")
             .addSnapshotListener(MetadataChanges.INCLUDE) { snap, err ->
-                if (err != null) return@addSnapshotListener
+                if (err != null) {
+                    if (!deliveredAny) {
+                        deliveredAny = true
+                        trySend(emptyList())
+                    }
+                    return@addSnapshotListener
+                }
                 if (snap != null) {
                     firestoreConfig.reportSnapshotMetadata(sourceKey, snap.metadata)
+                    // Avoid flashing Onboarding on fresh sign-in / re-sign-in when local cache is
+                    // empty while the device is online and the authoritative server snapshot is in flight.
+                    if (snap.isEmpty && snap.metadata.isFromCache && !deliveredAny && firestoreConfig.isOnline()) {
+                        return@addSnapshotListener
+                    }
+                    deliveredAny = true
                     val list = snap.documents
                         .mapNotNull(FirestoreMappers::toMembership)
                         .sortedBy { it.joinedAtEpochMs }
                     trySend(list)
                 }
             }
+        val fallbackJob = launch {
+            delay(5_000L)
+            if (!deliveredAny) {
+                deliveredAny = true
+                trySend(emptyList())
+            }
+        }
         awaitClose {
+            fallbackJob.cancel()
             registration.remove()
             firestoreConfig.clearSource(sourceKey)
         }
@@ -376,7 +400,6 @@ class FarmRepositoryImpl @Inject constructor(
         color: GroupColor,
         actorRole: MemberRole,
     ): Result<Group> = runCatching {
-        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_GROUP)
         val cleanName = name.trim().take(60)
         require(cleanName.isNotEmpty()) { "Group name required" }
 
@@ -399,7 +422,6 @@ class FarmRepositoryImpl @Inject constructor(
         color: GroupColor,
         actorRole: MemberRole,
     ): Result<Unit> = runCatching {
-        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_GROUP)
         val cleanName = name.trim().take(60)
         require(cleanName.isNotEmpty()) { "Group name required" }
 
@@ -642,21 +664,44 @@ class FarmRepositoryImpl @Inject constructor(
         dailyWagePaise: Long,
         validFrom: LocalDate,
         actorRole: MemberRole,
+        preserveBaselinePaise: Long?,
     ): Result<Unit> = runCatching {
-        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WORKER_WAGE)
         require(dailyWagePaise in 1L..10_000_000L) { "Daily wage must be between ₹0.01 and ₹1,00,000" }
+        val nowMs = System.currentTimeMillis()
         val wage = WorkerWageHistory(
-            id = WorkerWageHistory.newId(workerId, validFrom, System.currentTimeMillis()),
+            id = WorkerWageHistory.newId(workerId, validFrom, nowMs),
             farmId = farmId,
             workerId = workerId,
             dailyWagePaise = dailyWagePaise,
             validFrom = validFrom,
         )
+        val baselineRow = preserveBaselinePaise
+            ?.takeIf { it in 1L..10_000_000L && it != dailyWagePaise }
+            ?.let { prevPaise ->
+                val beforeDate = validFrom.minusDays(1)
+                WorkerWageHistory(
+                    id = WorkerWageHistory.newId(workerId, beforeDate, (nowMs - 1L).coerceAtLeast(1_000_000_000_000L)),
+                    farmId = farmId,
+                    workerId = workerId,
+                    dailyWagePaise = prevPaise,
+                    validFrom = beforeDate,
+                )
+            }
+        val shouldUpdateCurrentField = !validFrom.isAfter(LocalDate.now())
         if (demoSandbox.isActive.value) {
             demoSandbox.updateState { c ->
+                val newHistory = buildList {
+                    addAll(c.workerWageHistory)
+                    if (baselineRow != null) add(baselineRow)
+                    add(wage)
+                }
                 c.copy(
-                    workers = c.workers.map { if (it.id == workerId) it.copy(dailyWagePaise = dailyWagePaise) else it },
-                    workerWageHistory = c.workerWageHistory + wage,
+                    workers = if (shouldUpdateCurrentField) {
+                        c.workers.map { if (it.id == workerId) it.copy(dailyWagePaise = dailyWagePaise) else it }
+                    } else {
+                        c.workers
+                    },
+                    workerWageHistory = newHistory,
                 )
             }
             return@runCatching
@@ -664,7 +709,15 @@ class FarmRepositoryImpl @Inject constructor(
         // Append-only: a new history row from validFrom; earlier rows (and past weeks) never change.
         val farmRef = firestore.collection("farms").document(farmId)
         val batch = firestore.batch()
-        batch.update(farmRef.collection("workers").document(workerId), "dailyWagePaise", dailyWagePaise)
+        if (shouldUpdateCurrentField) {
+            batch.update(farmRef.collection("workers").document(workerId), "dailyWagePaise", dailyWagePaise)
+        }
+        if (baselineRow != null) {
+            batch.set(
+                farmRef.collection("workerWageHistory").document(baselineRow.id),
+                FirestoreMappers.workerWageHistoryToMap(baselineRow),
+            )
+        }
         batch.set(farmRef.collection("workerWageHistory").document(wage.id), FirestoreMappers.workerWageHistoryToMap(wage))
         batch.commit().awaitResult()
     }
@@ -686,6 +739,106 @@ class FarmRepositoryImpl @Inject constructor(
             .document(workerId)
             .update("status", status.name)
             .awaitResult()
+    }
+
+    override suspend fun hasWorkerHistory(
+        farmId: String,
+        workerId: String,
+    ): Result<Boolean> = runCatching {
+        if (demoSandbox.isActive.value) {
+            val s = demoSandbox.demoState.value ?: return@runCatching false
+            return@runCatching s.attendanceWindow.any { it.workerId == workerId } ||
+                s.moneyWindow.any { it.workerId == workerId } ||
+                s.settlementsWindow.any { it.workerId == workerId }
+        }
+        val farmRef = firestore.collection("farms").document(farmId)
+        suspend fun hasAnyIn(collectionName: String): Boolean {
+            val q = farmRef.collection(collectionName).whereEqualTo("workerId", workerId).limit(1)
+            val snap = runCatching { q.get(Source.DEFAULT).awaitResult() }.getOrNull()
+                ?: return true // Offline/unreachable: assume server history may exist so we soft-delete safely.
+            if (!snap.isEmpty) return true
+            if (snap.metadata.isFromCache) return true
+            return false
+        }
+        hasAnyIn("attendance") || hasAnyIn("moneyEntries") || hasAnyIn("settlements")
+    }
+
+    override suspend fun deleteWorker(
+        farmId: String,
+        workerId: String,
+    ): Result<WorkerDeleteOutcome> = runCatching {
+        val hasHistory = hasWorkerHistory(farmId, workerId).getOrThrow()
+        val nowMs = System.currentTimeMillis()
+        if (demoSandbox.isActive.value) {
+            if (!hasHistory) {
+                demoSandbox.updateState { c ->
+                    c.copy(
+                        workers = c.workers.filterNot { it.id == workerId },
+                        workerWageHistory = c.workerWageHistory.filterNot { it.workerId == workerId },
+                        workerGroupHistory = c.workerGroupHistory.filterNot { it.workerId == workerId },
+                        photoFiles = c.photoFiles - workerId,
+                    )
+                }
+                return@runCatching WorkerDeleteOutcome.HARD_DELETED
+            } else {
+                demoSandbox.updateState { c ->
+                    c.copy(
+                        workers = c.workers.map { w ->
+                            if (w.id == workerId) {
+                                w.copy(
+                                    deleted = true,
+                                    deletedAtEpochMs = nowMs,
+                                    status = WorkerStatus.NOT_COMING,
+                                    groupId = null,
+                                )
+                            } else {
+                                w
+                            }
+                        },
+                        photoFiles = c.photoFiles - workerId,
+                    )
+                }
+                return@runCatching WorkerDeleteOutcome.SOFT_DELETED
+            }
+        }
+
+        val farmRef = firestore.collection("farms").document(farmId)
+        val workerRef = farmRef.collection("workers").document(workerId)
+
+        if (!hasHistory) {
+            val wageQ = farmRef.collection("workerWageHistory").whereEqualTo("workerId", workerId)
+            val groupQ = farmRef.collection("workerGroupHistory").whereEqualTo("workerId", workerId)
+            val wageDocs = runCatching { wageQ.get(Source.DEFAULT).awaitResult() }
+                .getOrElse { wageQ.get(Source.CACHE).awaitResult() }
+                .documents
+            val groupDocs = runCatching { groupQ.get(Source.DEFAULT).awaitResult() }
+                .getOrElse { groupQ.get(Source.CACHE).awaitResult() }
+                .documents
+            val photoRef = farmRef.collection("workerPhotos").document(workerId)
+            val photoExists = runCatching { photoRef.get(Source.DEFAULT).awaitResult().exists() }
+                .getOrElse { runCatching { photoRef.get(Source.CACHE).awaitResult().exists() }.getOrDefault(false) }
+
+            val totalOps = 1 + wageDocs.size + groupDocs.size + if (photoExists) 1 else 0
+            if (totalOps <= 450) {
+                val batch = firestore.batch()
+                batch.delete(workerRef)
+                wageDocs.forEach { batch.delete(it.reference) }
+                groupDocs.forEach { batch.delete(it.reference) }
+                if (photoExists) batch.delete(photoRef)
+                batch.commit().awaitResult()
+                return@runCatching WorkerDeleteOutcome.HARD_DELETED
+            }
+        }
+
+        workerRef.update(
+            mapOf(
+                "deleted" to true,
+                "deletedAtEpochMs" to nowMs,
+                "status" to WorkerStatus.NOT_COMING.name,
+                "groupId" to null,
+            ),
+        ).awaitResult()
+        WorkerDeleteOutcome.SOFT_DELETED
     }
 
     companion object {

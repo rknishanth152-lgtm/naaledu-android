@@ -183,6 +183,29 @@ The optional `mobile-mcp`, `android-development` and `security-audit-skills` ski
   - `./gradlew clean assembleRelease`: **BUILD SUCCESSFUL** — signed R8-shrunk `app/build/outputs/apk/release/app-release.apk` (**6.41 MB**, `versionCode = 1`, `versionName = "1.0.0"`, `apksigner verify` V2 valid, SHA-1 `a6d0faf70ec73420608c4139009d7e1f923384bc` matching `google-services.json`), copied to `C:\Users\RK NISHANTH\OneDrive\Desktop\Naaledu-Final-Release.apk`.
   - ADB live smoke test: vivo phone (`adb-10BF5408XT007AD-l5kS81`, `192.168.31.221:41373`) refused wireless connection at check time (Wireless Debugging off / disconnected); static R8 `mapping.txt` + `aapt2` audit verified all reflective classes kept and debug/demo code stripped.
 
+## 6f. Core CRUD Fixes: Safe Delete Worker, Mid-Week Wage Edits, Member Group Management & Sign-In Persistence (2026-12-12)
+- **Data Preservation:** Kept identical `applicationId` (`com.naaledu.app`), identical Firebase-registered `signingConfig` (SHA-1 `a6d0faf70ec73420608c4139009d7e1f923384bc`), and 100% backward-compatible Firestore mappers & rules (`deleted` defaults to `false` and `deletedAtEpochMs` defaults to `null` when absent on existing live worker documents). Zero writes or touches to live `naaledu-f7cd3` farm data during testing.
+- **Safe Delete Worker (`பணியாளரை நீக்கு`):**
+  - Added visible **Delete worker** actions inside Worker Profile Header, Edit Worker dialog, and legacy `WorkerDetailView`, with a clear confirmation dialog distinguishing permanent removal vs history-preserving removal.
+  - **Case A (0 attendance, money, or settlement records verified against server):** atomic `WriteBatch` hard-deletes `workers/{workerId}` + their `workerWageHistory`, `workerGroupHistory`, and `workerPhotos/{workerId}` docs (`firestore.rules` enforces `!existsAfter(workerRef)` so history/photo deletes can ONLY occur in the same batch that hard-deletes the worker).
+  - **Case B (has historical records or offline):** soft-deletes (`deleted = true`, `deletedAtEpochMs`, `status = NOT_COMING`, `groupId = null`), hiding the worker from Workers, Groups, Daily Attendance, Money picker, and active/inactive counts while preserving 100% of past Week Register, Weekly Pay, and Farm Summary totals.
+- **Mid-Week Daily Wage Changes (`தினசரி கூலி மாற்று`):**
+  - Root causes fixed: (1) button was hidden inside Tab 3 (`Wage history`) instead of Worker Profile Header / Edit Worker, (2) Family Members (`MEMBER`) were blocked across UI, `RolePolicy`, `WorkerProfileViewModel`, `FarmRepositoryImpl`, and `firestore.rules`, (3) `EffectiveDateChoiceRow` only offered 3 presets instead of mid-week days, and (4) future effective dates previously overwrote `worker.dailyWagePaise` early.
+  - Added prominent **Change daily wage** button directly on Worker Profile Header AND editable daily wage inside Edit Worker; enhanced `EffectiveDateChoiceRow` with individual mid-week day chips (`weekStart..today`); enabled both Owner & Family Members across UI, ViewModels, repo, and `firestore.rules`; preserved baseline wage history when missing on legacy docs and kept `worker.dailyWagePaise` unchanged until `validFrom <= today`.
+- **Family Member Group Management:**
+  - Enabled **any farm member** (`isFarmMember(farmId)`) to create groups (`+ Add group`), edit group name/colour (`Edit group`), and add/remove workers in groups across `RolePolicy.kt`, `WorkersGroupsScreen.kt`, `GroupDetailView.kt`, `FarmRepositoryImpl.kt`, and `firebase/firestore.rules`. Kept destructive farm admin actions (`DELETE_GROUP`, `REMOVE_MEMBER`, `UNMARK_PAID`, `WRITE_OFF`) strictly Owner-only.
+- **Day-to-Day CRUD Audit & Sign-In Persistence:**
+  - Added **"This week's entries"** with visible `>= 48dp` Delete confirmation directly inside **Give / Cut Money** (`MoneyScreen` / `MoneyViewModel`) for unlocked entries (locked entries show lock icon and reject deletion).
+  - Hardened `FarmRepositoryImpl.observeMemberships` + `AuthRepositoryImpl.signOut` so fresh sign-in / sign-out → sign-in skips empty initial cache snapshots while online (with a 5s safety fallback), preventing Onboarding flashes and cleanly restoring all existing farms and subcollections.
+  - Verified **381/381** matched EN/தமிழ் string keys (`0` `MissingTranslation`, `0` `"village"`/`"கிராமம்"`, `0` hardcoded hex colors outside `NaaleduColors.kt`).
+- **Verification Gates & Live Deploy (all green):**
+  - `./gradlew testDebugUnitTest`: **95 tests, 0 failures, 0 errors, 0 skipped** (`ReleaseStressTest` [5] + `NaaleduA11yUiTest` [19] + `FirestoreMappersRulesContractTest` [5] + `ViewModelsTest` [15] + domain/util suites [51]).
+  - `./gradlew lintDebug`: **0 errors, 0 `MissingTranslation`**.
+  - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: **135 passing**.
+  - Live Firestore rules deploy (`firebase deploy --only firestore:rules --project naaledu-f7cd3 --non-interactive`): **Deploy complete!** (`firebase/firestore.rules` compiled & released to `cloud.firestore`).
+  - `./gradlew clean assembleRelease`: **BUILD SUCCESSFUL** — signed R8-shrunk `app/build/outputs/apk/release/app-release.apk` (**6.44 MB**, `6,752,532` bytes, SHA-256 `06E1D588FE883F2B1ACD7928FF25E7D5D1D0903C059868D4CFF8F89F1718819F`, `apksigner verify` V2 valid), exported to `C:\Users\RK NISHANTH\OneDrive\Desktop\Naaledu-Final-Release.apk`.
+  - ADB check: no device attached (`192.168.31.221:41373` refused connection — Wireless Debugging off).
+
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell
 $env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/dev/naaledu-android/.gradle/udtmp"

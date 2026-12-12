@@ -288,7 +288,7 @@ service cloud.firestore {
 
     function isValidWorker(farmId, workerId) {
       let d = request.resource.data;
-      return hasOnlyAllowedFields(['id', 'farmId', 'name', 'gender', 'groupId', 'dailyWagePaise', 'status', 'photoVersion']) &&
+      return hasOnlyAllowedFields(['id', 'farmId', 'name', 'gender', 'groupId', 'dailyWagePaise', 'status', 'photoVersion', 'deleted', 'deletedAtEpochMs']) &&
         hasRequiredFields(['id', 'farmId', 'name', 'gender', 'dailyWagePaise', 'status', 'photoVersion']) &&
         d.id == workerId &&
         d.farmId == farmId &&
@@ -297,7 +297,9 @@ service cloud.firestore {
         (!('groupId' in d) || d.groupId == null || isNonEmptyString(d.groupId, 128)) &&
         d.dailyWagePaise is int && d.dailyWagePaise > 0 && d.dailyWagePaise <= 10000000 &&
         d.status in ['ACTIVE', 'NOT_COMING'] &&
-        d.photoVersion is int && d.photoVersion >= 0 && d.photoVersion <= 100000;
+        d.photoVersion is int && d.photoVersion >= 0 && d.photoVersion <= 100000 &&
+        (!('deleted' in d) || d.deleted is bool) &&
+        (!('deletedAtEpochMs' in d) || d.deletedAtEpochMs == null || (d.deletedAtEpochMs is int && d.deletedAtEpochMs > 0));
     }
 
     function isValidWorkerWageHistory(farmId, historyId) {
@@ -530,50 +532,59 @@ service cloud.firestore {
           resource.data.role != 'OWNER';
       }
 
-      // Groups (Owner-only write)
+      // Groups (any farm member can create/edit name & colour; archiving/deleting stays Owner-only)
       match /groups/{groupId} {
         allow read: if isFarmMember(farmId);
-        allow create: if isFarmOwner(farmId) && isValidGroup(farmId, groupId);
-        allow update: if isFarmOwner(farmId) &&
+        allow create: if isFarmMember(farmId) &&
           isValidGroup(farmId, groupId) &&
-          areImmutableFieldsUnchanged(['id', 'farmId']);
+          request.resource.data.active == true;
+        allow update: if isFarmMember(farmId) &&
+          isValidGroup(farmId, groupId) &&
+          areImmutableFieldsUnchanged(['id', 'farmId']) &&
+          (
+            request.resource.data.active == resource.data.active ||
+            isFarmOwner(farmId)
+          );
         allow delete: if false;
       }
 
-      // Workers (any member creates with a starting dailyWagePaise; changing it and delete are Owner-only)
+      // Workers (any farm member manages day-to-day worker details, wages, soft-delete, or hard-delete of new workers)
       match /workers/{workerId} {
         allow read: if isFarmMember(farmId);
 
-        allow create: if isFarmMember(farmId) && isValidWorker(farmId, workerId);
+        allow create: if isFarmMember(farmId) &&
+          isValidWorker(farmId, workerId) &&
+          (!('deleted' in request.resource.data) || request.resource.data.deleted == false);
 
         allow update: if isFarmMember(farmId) &&
           isValidWorker(farmId, workerId) &&
-          areImmutableFieldsUnchanged(['id', 'farmId']) &&
-          (
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dailyWagePaise']) ||
-            isFarmOwner(farmId)
-          );
+          areImmutableFieldsUnchanged(['id', 'farmId']);
 
-        allow delete: if isFarmOwner(farmId);
+        allow delete: if isFarmMember(farmId);
       }
 
-      // Worker Wage History (append-only; first row with the new worker by any member, later rows Owner-only)
+      // Worker Wage History (append-only; any farm member may append for an existing worker or with a new worker;
+      // hard-delete is permitted ONLY in the same batch that hard-deletes the worker)
       match /workerWageHistory/{historyId} {
         allow read: if isFarmMember(farmId);
         allow create: if isFarmMember(farmId) &&
           isValidWorkerWageHistory(farmId, historyId) &&
           (
-            isFarmOwner(farmId) ||
+            exists(/databases/$(database)/documents/farms/$(farmId)/workers/$(request.resource.data.workerId)) ||
             isInitialWageForNewWorker(farmId, request.resource.data.workerId, request.resource.data.dailyWagePaise)
           );
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isFarmMember(farmId) &&
+          !existsAfter(/databases/$(database)/documents/farms/$(farmId)/workers/$(resource.data.workerId));
       }
 
-      // Worker Group History (append-only)
+      // Worker Group History (append-only; hard-delete ONLY in the same batch that hard-deletes the worker)
       match /workerGroupHistory/{historyId} {
         allow read: if isFarmMember(farmId);
         allow create: if isFarmMember(farmId) && isValidWorkerGroupHistory(farmId);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isFarmMember(farmId) &&
+          !existsAfter(/databases/$(database)/documents/farms/$(farmId)/workers/$(resource.data.workerId));
       }
 
       // Worker Photos (Spark-only Firestore Blob <= 65,536 bytes; NO Cloud Storage)
@@ -583,7 +594,8 @@ service cloud.firestore {
         allow update: if isFarmMember(farmId) &&
           isValidWorkerPhoto(farmId, workerId) &&
           areImmutableFieldsUnchanged(['farmId', 'workerId']);
-        allow delete: if isFarmOwner(farmId);
+        allow delete: if isFarmOwner(farmId) ||
+          (isFarmMember(farmId) && !existsAfter(/databases/$(database)/documents/farms/$(farmId)/workers/$(workerId)));
       }
 
       // Attendance (non-destructive per-member marks.{uid} + conflict resolution; respects workerLocks)

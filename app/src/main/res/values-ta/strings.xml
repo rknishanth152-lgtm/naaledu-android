@@ -178,7 +178,7 @@
     <string name="pay_unmark_confirm">%1$s-க்கு கொடுத்ததை நீக்கவா? முன்பு கொடுத்தது: %2$s. புதிய மொத்தம்: %3$s. வித்தியாசம்: %4$s.</string>
     <string name="pay_already_paid_by">%1$s ஏற்கனவே கொடுத்துவிட்டார்</string>
     <string name="pay_blocked_conflict">கொடுப்பதற்கு முன் வருகை எச்சரிக்கையைச் சரிசெய்யுங்கள்.</string>
-    <string name="pay_missing_wage">சில நாட்களுக்குத் தினக் கூலி இல்லை. இந்தத் தொழிலாளியின் கூலியை அமைக்க உரிமையாளரிடம் கேளுங்கள்.</string>
+    <string name="pay_missing_wage">சில நாட்களுக்குத் தினசரி கூலி இல்லை. பணியாளர் விவரத்தைத் திறந்து கூலியை அமைக்கவும்.</string>
     <string name="pay_summary_title">இந்த வார மொத்தம்</string>
     <string name="pay_summary_paid">மொத்தம் கொடுத்தது</string>
 
@@ -341,7 +341,7 @@
     <string name="worker_step_wage">தினக் கூலி எவ்வளவு?</string>
     <string name="worker_wage_hint">ஒரு முழு நாளுக்கான பணம். அரை நாளுக்கு இதில் பாதி.</string>
     <string name="worker_wage_label">தினக் கூலி (ரூபாய்)</string>
-    <string name="worker_wage_change">தினக் கூலியை மாற்று</string>
+    <string name="worker_wage_change">தினசரி கூலி மாற்று</string>
     <string name="worker_wage_change_note">முந்தைய வாரங்கள் பழைய கூலியிலேயே இருக்கும்.</string>
     <string name="worker_wage_owner_note">பண்ணை உரிமையாளர் மட்டுமே தொழிலாளியின் கூலியை மாற்ற முடியும்.</string>
 
@@ -421,4 +421,17 @@
     <string name="profile_settlement_voided">ரத்து செய்யப்பட்டது</string>
     <string name="profile_effective_from">%1$s முதல்</string>
     <string name="profile_active_pill">செயலில்</string>
+
+    <!-- Worker deletion, mid-week wage edits & recent money entries -->
+    <string name="worker_delete">பணியாளரை நீக்கு</string>
+    <string name="worker_delete_confirm_title">%1$s-ஐ நீக்கவா?</string>
+    <string name="worker_delete_confirm_hard">இந்தப் பணியாளருக்கு இன்னும் வருகை, பணம் அல்லது சம்பளப் பதிவுகள் இல்லை. நீக்கினால் %1$s இந்தப் பண்ணையிலிருந்து நிரந்தரமாக நீக்கப்படுவார்.</string>
+    <string name="worker_delete_confirm_soft">%1$s-க்கு முந்தைய வருகை அல்லது சம்பளப் பதிவுகள் உள்ளன. நீக்கினால் நடப்புப் பட்டியல்கள், குழுக்கள் மற்றும் தினசரி திரைகளிலிருந்து நீக்கப்படுவார்; ஆனால் கடந்த வாரப் பதிவேடு, சம்பளம் மற்றும் பண்ணை சுருக்க மொத்தங்கள் பாதுகாப்பாக இருக்கும்.</string>
+    <string name="worker_deleted_toast">%1$s நீக்கப்பட்டார்</string>
+    <string name="worker_archived_badge">நீக்கப்பட்டது</string>
+    <string name="worker_wage_saved">தினசரி கூலி மாற்றப்பட்டது</string>
+    <string name="date_pick_day_in_week">அல்லது இந்த வாரத்தின் ஒரு நாளைத் தேர்ந்தெடு</string>
+    <string name="money_recent_this_week">%1$s — இந்த வாரப் பதிவுகள்</string>
+    <string name="money_entry_deleted">பணப் பதிவு நீக்கப்பட்டது</string>
+    <string name="money_delete_confirm">இந்த %2$s %1$s பதிவை நீக்கவா?</string>
 </resources>

@@ -152,9 +152,14 @@ fun WorkerProfileScreen(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
         },
-        onUpdateWorker = viewModel::updateWorkerDetails,
+        onUpdateWorker = { name, gender, groupId, fromDate, wageRupees ->
+            viewModel.updateWorkerDetails(name, gender, groupId, fromDate, wageRupees)
+        },
         onSetDailyWage = viewModel::setDailyWage,
         onToggleStatus = viewModel::toggleStatus,
+        onRequestDeleteWorker = viewModel::requestDeleteWorker,
+        onDismissDeletePrompt = viewModel::dismissDeletePrompt,
+        onConfirmDeleteWorker = { viewModel.confirmDeleteWorker(onDeleted = onBack) },
         onDeleteMoneyEntry = viewModel::softDeleteMoneyEntry,
         onDismissMessage = viewModel::dismissMessage,
     )
@@ -170,11 +175,14 @@ internal fun WorkerProfileContent(
     onGiveMoney: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickGallery: () -> Unit,
-    onUpdateWorker: (String, Gender, String?, LocalDate) -> Unit,
+    onUpdateWorker: (String, Gender, String?, LocalDate, Long?) -> Unit,
     onSetDailyWage: (Long, LocalDate) -> Unit,
     onToggleStatus: () -> Unit,
     onDeleteMoneyEntry: (MoneyEntry) -> Unit,
     onDismissMessage: () -> Unit,
+    onRequestDeleteWorker: () -> Unit = {},
+    onDismissDeletePrompt: () -> Unit = {},
+    onConfirmDeleteWorker: () -> Unit = {},
 ) {
     val haptics = rememberFarmHaptics()
     val reduceMotion = LocalReducedMotion.current
@@ -215,7 +223,7 @@ internal fun WorkerProfileContent(
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.common_back),
                 actions = {
-                    if (summary != null) {
+                    if (summary != null && !summary.worker.deleted) {
                         IconButton(
                             onClick = {
                                 haptics.segmentTick()
@@ -310,9 +318,17 @@ internal fun WorkerProfileContent(
                         haptics.segmentTick()
                         onGiveMoney()
                     },
+                    onChangeWage = {
+                        haptics.segmentTick()
+                        showWageDialog = true
+                    },
                     onToggleStatus = {
                         haptics.confirm()
                         onToggleStatus()
+                    },
+                    onDeleteWorker = {
+                        haptics.segmentTick()
+                        onRequestDeleteWorker()
                     },
                 )
             }
@@ -394,7 +410,7 @@ internal fun WorkerProfileContent(
                         )
                         WorkerProfileTab.WAGE_HISTORY -> WageHistoryTab(
                             wageHistory = summary.wageHistory,
-                            isOwner = uiState.isOwner,
+                            canChangeWage = !summary.worker.deleted,
                             language = language,
                             onChangeWage = {
                                 haptics.segmentTick()
@@ -458,10 +474,60 @@ internal fun WorkerProfileContent(
             weekStart = uiState.weekStart,
             language = language,
             onDismiss = { showEditDialog = false },
-            onSave = { name, gender, groupId, fromDate ->
+            onSave = { name, gender, groupId, fromDate, wageRupees ->
                 haptics.confirm()
-                onUpdateWorker(name, gender, groupId, fromDate)
+                onUpdateWorker(name, gender, groupId, fromDate, wageRupees)
                 showEditDialog = false
+            },
+            onDeleteWorker = {
+                showEditDialog = false
+                haptics.segmentTick()
+                onRequestDeleteWorker()
+            },
+        )
+    }
+
+    uiState.deletePrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = onDismissDeletePrompt,
+            containerColor = NaaleduColors.CardSurface,
+            title = {
+                Text(
+                    text = stringResource(R.string.worker_delete_confirm_title, prompt.workerName),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NaaleduColors.CutInk,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (prompt.hasHistory) R.string.worker_delete_confirm_soft else R.string.worker_delete_confirm_hard,
+                        prompt.workerName,
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = NaaleduColors.InkPrimary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        onConfirmDeleteWorker()
+                    },
+                    enabled = !uiState.isBusy,
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                    colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.CutInk),
+                ) {
+                    Text(stringResource(R.string.worker_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissDeletePrompt,
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                ) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             },
         )
     }
@@ -491,10 +557,13 @@ private fun WorkerProfileHeaderCard(
     onChangePhoto: () -> Unit,
     onEdit: () -> Unit,
     onGiveMoney: () -> Unit,
+    onChangeWage: () -> Unit,
     onToggleStatus: () -> Unit,
+    onDeleteWorker: () -> Unit,
 ) {
     val worker = summary.worker
-    val isActive = worker.status == WorkerStatus.ACTIVE
+    val isDeleted = worker.deleted
+    val isActive = !isDeleted && worker.status == WorkerStatus.ACTIVE
     val groupLabel = summary.groupName ?: stringResource(R.string.group_ungrouped)
     val accent = NaaleduColors.groupOrNeutral(summary.groupColor)
 
@@ -568,7 +637,11 @@ private fun WorkerProfileHeaderCard(
                         StateBadge(
                             state = if (isActive) SemanticState.PRESENT else SemanticState.ABSENT,
                             text = stringResource(
-                                if (isActive) R.string.profile_active_pill else R.string.state_not_coming,
+                                when {
+                                    isDeleted -> R.string.worker_archived_badge
+                                    isActive -> R.string.profile_active_pill
+                                    else -> R.string.state_not_coming
+                                },
                             ),
                         )
                     }
@@ -613,69 +686,100 @@ private fun WorkerProfileHeaderCard(
             }
 
             // Visible actions (no hidden gestures)
-            Button(
-                onClick = onGiveMoney,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 52.dp),
-                shape = NaaleduShape.Key,
-                colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.HalfFill),
-            ) {
-                Icon(NaaleduIcons.Cash, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.pay_add_money), style = MaterialTheme.typography.labelLarge)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onChangePhoto,
+            if (!isDeleted) {
+                Button(
+                    onClick = onGiveMoney,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp),
+                    shape = NaaleduShape.Key,
+                    colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.HalfFill),
+                ) {
+                    Icon(NaaleduIcons.Cash, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.pay_add_money), style = MaterialTheme.typography.labelLarge)
+                }
+
+                OutlinedButton(
+                    onClick = onChangeWage,
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = MinTouchTarget),
                     shape = NaaleduShape.Key,
+                    border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.AdvanceInk),
                 ) {
-                    Text(
-                        text = stringResource(R.string.worker_photo_update),
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                    )
+                    Icon(NaaleduIcons.Rupee, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.worker_wage_change), style = MaterialTheme.typography.labelLarge)
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onChangePhoto,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = MinTouchTarget),
+                        shape = NaaleduShape.Key,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.worker_photo_update),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = MinTouchTarget),
+                        shape = NaaleduShape.Key,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_edit),
+                            maxLines = 1,
+                        )
+                    }
+                }
+
                 OutlinedButton(
-                    onClick = onEdit,
+                    onClick = onToggleStatus,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = MinTouchTarget),
                     shape = NaaleduShape.Key,
-                ) {
-                    Text(
-                        text = stringResource(R.string.common_edit),
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            OutlinedButton(
-                onClick = onToggleStatus,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = MinTouchTarget),
-                shape = NaaleduShape.Key,
-                border = BorderStroke(
-                    1.dp,
-                    if (isActive) NaaleduColors.CutInk else NaaleduColors.PresentInk,
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = if (isActive) NaaleduColors.CutInk else NaaleduColors.PresentInk,
-                ),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (isActive) R.string.worker_stop else R.string.worker_reactivate,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isActive) NaaleduColors.CutInk else NaaleduColors.PresentInk,
                     ),
-                )
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isActive) NaaleduColors.CutInk else NaaleduColors.PresentInk,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isActive) R.string.worker_stop else R.string.worker_reactivate,
+                        ),
+                    )
+                }
+
+                TextButton(
+                    onClick = onDeleteWorker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = MinTouchTarget),
+                    colors = ButtonDefaults.textButtonColors(contentColor = NaaleduColors.CutInk),
+                ) {
+                    Icon(NaaleduIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.worker_delete),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
     }
@@ -1042,12 +1146,12 @@ private fun MoneyAndPayTab(
 @Composable
 private fun WageHistoryTab(
     wageHistory: List<WorkerWageHistory>,
-    isOwner: Boolean,
+    canChangeWage: Boolean,
     language: AppLanguage,
     onChangeWage: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (isOwner) {
+        if (canChangeWage) {
             OutlinedButton(
                 onClick = onChangeWage,
                 modifier = Modifier
@@ -1061,12 +1165,6 @@ private fun WageHistoryTab(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.worker_wage_change), style = MaterialTheme.typography.labelLarge)
             }
-        } else {
-            Text(
-                text = stringResource(R.string.worker_wage_owner_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = NaaleduColors.InkMuted,
-            )
         }
 
         if (wageHistory.isEmpty()) {
@@ -1143,13 +1241,20 @@ private fun WorkerProfileEditDialog(
     weekStart: LocalDate,
     language: AppLanguage,
     onDismiss: () -> Unit,
-    onSave: (String, Gender, String?, LocalDate) -> Unit,
+    onSave: (String, Gender, String?, LocalDate, Long?) -> Unit,
+    onDeleteWorker: () -> Unit,
 ) {
     val worker = summary.worker
+    val initialWageRupees = (summary.currentDailyWagePaise / 100L).takeIf { it > 0L }
     var name by remember(worker.id) { mutableStateOf(worker.name) }
     var gender by remember(worker.id) { mutableStateOf(worker.gender) }
     var groupId by remember(worker.id) { mutableStateOf(worker.groupId) }
+    var wageDigits by remember(worker.id, summary.currentDailyWagePaise) {
+        mutableStateOf(initialWageRupees?.toString().orEmpty())
+    }
     var fromDate by remember(worker.id) { mutableStateOf(today) }
+    val parsedWage = wageDigits.toLongOrNull()
+    val wageChanged = parsedWage != null && parsedWage > 0L && parsedWage != initialWageRupees
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1252,7 +1357,15 @@ private fun WorkerProfileEditDialog(
                         }
                     }
                 }
-                if (groupId != worker.groupId || gender != worker.gender) {
+                Text(stringResource(R.string.worker_wage_label), style = MaterialTheme.typography.labelLarge)
+                RupeeWageField(
+                    digits = wageDigits,
+                    onDigitsChange = { typed ->
+                        wageDigits = typed.filter(Char::isDigit).trimStart('0').take(MAX_WAGE_DIGITS_PROFILE)
+                    },
+                    contentDescription = stringResource(R.string.worker_wage_label),
+                )
+                if (groupId != worker.groupId || gender != worker.gender || wageChanged) {
                     Text(
                         text = stringResource(R.string.worker_change_from_date),
                         style = MaterialTheme.typography.labelLarge,
@@ -1264,12 +1377,32 @@ private fun WorkerProfileEditDialog(
                         language = language,
                         onSelectDate = { fromDate = it },
                     )
+                    if (wageChanged) {
+                        Text(
+                            text = stringResource(R.string.worker_wage_change_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NaaleduColors.InkMuted,
+                        )
+                    }
+                }
+                LedgerRule()
+                TextButton(
+                    onClick = onDeleteWorker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = MinTouchTarget),
+                    colors = ButtonDefaults.textButtonColors(contentColor = NaaleduColors.CutInk),
+                ) {
+                    Icon(NaaleduIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.worker_delete), style = MaterialTheme.typography.labelLarge)
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, gender, groupId, fromDate) },
+                onClick = { onSave(name, gender, groupId, fromDate, if (wageChanged) parsedWage else null) },
+                enabled = name.isNotBlank() && (parsedWage ?: 0L) > 0L,
                 colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.PresentInk),
             ) {
                 Text(stringResource(R.string.common_save))

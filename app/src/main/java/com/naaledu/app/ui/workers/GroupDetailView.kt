@@ -121,7 +121,6 @@ internal fun GroupDetailView(
         } else {
             GroupDetailMainContent(
                 detail = detail,
-                isOwner = isOwner,
                 reduceMotion = reduceMotion,
                 onBack = onBack,
                 onEditGroup = onEditGroup,
@@ -139,7 +138,6 @@ internal fun GroupDetailView(
 @Composable
 private fun GroupDetailMainContent(
     detail: GroupDetailState,
-    isOwner: Boolean,
     reduceMotion: Boolean,
     onBack: () -> Unit,
     onEditGroup: (GroupListItem) -> Unit,
@@ -247,28 +245,20 @@ private fun GroupDetailMainContent(
                             }
                         }
 
-                        if (isOwner) {
-                            OutlinedButton(
-                                onClick = {
-                                    onEditGroup(GroupListItem(detail.group, detail.workerCount))
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = MinTouchTarget),
-                                shape = NaaleduShape.Key,
-                                border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
-                            ) {
-                                Icon(NaaleduIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.group_edit), style = MaterialTheme.typography.labelLarge)
-                            }
-                        } else {
-                            Text(
-                                text = stringResource(R.string.group_owner_only_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NaaleduColors.InkMuted,
-                            )
+                        OutlinedButton(
+                            onClick = {
+                                onEditGroup(GroupListItem(detail.group, detail.workerCount))
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = MinTouchTarget),
+                            shape = NaaleduShape.Key,
+                            border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
+                        ) {
+                            Icon(NaaleduIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.group_edit), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

@@ -91,6 +91,8 @@ data class Worker(
     val dailyWagePaise: Long,
     val status: WorkerStatus = WorkerStatus.ACTIVE,
     val photoVersion: Int = 0,
+    val deleted: Boolean = false,
+    val deletedAtEpochMs: Long? = null,
 )
 
 /** 5. WorkerWageHistory — append-only; a new row per wage change, never overwritten. */

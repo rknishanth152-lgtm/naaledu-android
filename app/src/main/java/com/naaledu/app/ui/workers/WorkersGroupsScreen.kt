@@ -308,6 +308,10 @@ fun WorkersGroupsScreen(
                             haptics.confirm()
                             viewModel.toggleWorkerStatus(detail.item.worker)
                         },
+                        onRequestDeleteWorker = {
+                            haptics.segmentTick()
+                            viewModel.requestDeleteWorker(detail.item.worker)
+                        },
                         onDeleteMoneyEntry = { entry ->
                             haptics.confirm()
                             viewModel.softDeleteMoneyEntry(entry)
@@ -377,9 +381,7 @@ fun WorkersGroupsScreen(
                     )
                 },
                 bottomBar = {
-                    val showBottomBar = uiState.selectedTab == 0 ||
-                        (uiState.selectedTab == 1 && uiState.isOwner) ||
-                        uiState.selectedTab == 2
+                    val showBottomBar = uiState.selectedTab in 0..2
                     if (showBottomBar) {
                         Surface(
                             color = NaaleduColors.CardSurface,
@@ -529,7 +531,7 @@ fun WorkersGroupsScreen(
         }
     }
 
-    // Add Group Dialog (Owner-only)
+    // Add Group Dialog (Owner & Family Member)
     if (showAddGroupDialog) {
         GroupEditorDialog(
             existing = null,
@@ -543,7 +545,7 @@ fun WorkersGroupsScreen(
         )
     }
 
-    // Edit Group Dialog (Owner-only; includes explicit Delete group action)
+    // Edit Group Dialog (Owner & Family Member; Delete group action stays Owner-only)
     editGroupTarget?.let { target ->
         GroupEditorDialog(
             existing = target,
@@ -553,10 +555,14 @@ fun WorkersGroupsScreen(
                 viewModel.updateGroup(target, name, color)
                 editGroupTarget = null
             },
-            onRequestDelete = {
-                haptics.segmentTick()
-                editGroupTarget = null
-                deleteGroupTarget = target
+            onRequestDelete = if (uiState.isOwner) {
+                {
+                    haptics.segmentTick()
+                    editGroupTarget = null
+                    deleteGroupTarget = target
+                }
+            } else {
+                null
             },
         )
     }
@@ -595,6 +601,49 @@ fun WorkersGroupsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteGroupTarget = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    // Delete Worker confirmation (hard-delete if no history, safe soft-delete if records exist)
+    uiState.deleteWorkerPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDeleteWorkerPrompt,
+            containerColor = NaaleduColors.CardSurface,
+            title = {
+                Text(
+                    text = stringResource(R.string.worker_delete_confirm_title, prompt.workerName),
+                    color = NaaleduColors.CutInk,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (prompt.hasHistory) R.string.worker_delete_confirm_soft else R.string.worker_delete_confirm_hard,
+                        prompt.workerName,
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        viewModel.confirmDeleteWorker()
+                    },
+                    enabled = !uiState.isBusy,
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                    colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.CutInk),
+                ) {
+                    Text(stringResource(R.string.worker_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissDeleteWorkerPrompt,
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                ) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },
@@ -979,25 +1028,6 @@ private fun GroupsTabContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (!uiState.isOwner) {
-            item(key = "owner_note", contentType = "note") {
-                Surface(
-                    color = NaaleduColors.PaperSubtle,
-                    shape = NaaleduShape.Key,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
-                ) {
-                    Text(
-                        text = stringResource(R.string.group_owner_only_note),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NaaleduColors.InkSecondary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                    )
-                }
-            }
-        }
-
         if (uiState.groups.isEmpty()) {
             item(key = "empty_groups", contentType = "empty") {
                 Surface(
@@ -1620,6 +1650,7 @@ private fun WorkerDetailView(
     onUpdateWorker: (String, Gender, String?, LocalDate) -> Unit,
     onChangeWage: (Long, LocalDate) -> Unit,
     onToggleStatus: () -> Unit,
+    onRequestDeleteWorker: () -> Unit,
     onDeleteMoneyEntry: (MoneyEntry) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -1740,25 +1771,17 @@ private fun WorkerDetailView(
                             Text(stringResource(R.string.pay_add_money), style = MaterialTheme.typography.labelLarge)
                         }
 
-                        if (isOwner) {
-                            OutlinedButton(
-                                onClick = { showWageDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = MinTouchTarget),
-                                border = BorderStroke(1.dp, NaaleduColors.AdvanceInk),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.AdvanceInk),
-                            ) {
-                                Icon(NaaleduIcons.Rupee, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.worker_wage_change))
-                            }
-                        } else {
-                            Text(
-                                text = stringResource(R.string.worker_wage_owner_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NaaleduColors.InkMuted,
-                            )
+                        OutlinedButton(
+                            onClick = { showWageDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = MinTouchTarget),
+                            border = BorderStroke(1.dp, NaaleduColors.AdvanceInk),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.AdvanceInk),
+                        ) {
+                            Icon(NaaleduIcons.Rupee, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.worker_wage_change))
                         }
 
                         OutlinedButton(
@@ -1787,6 +1810,18 @@ private fun WorkerDetailView(
                                     },
                                 ),
                             )
+                        }
+
+                        TextButton(
+                            onClick = onRequestDeleteWorker,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = MinTouchTarget),
+                            colors = ButtonDefaults.textButtonColors(contentColor = NaaleduColors.CutInk),
+                        ) {
+                            Icon(NaaleduIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.worker_delete), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

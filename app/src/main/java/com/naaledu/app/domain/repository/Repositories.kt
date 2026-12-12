@@ -137,13 +137,18 @@ interface FarmRepository {
         workerId: String,
     ): Result<Unit>
 
-    /** Owner-only. Appends a WorkerWageHistory row from [validFrom]; never edits past rows. */
+    /**
+     * Appends a WorkerWageHistory row from [validFrom]; never edits past rows.
+     * When [preserveBaselinePaise] is supplied (e.g. legacy worker doc with no prior history rows),
+     * writes a baseline history row before [validFrom] in the same batch so earlier days stay intact.
+     */
     suspend fun setWorkerDailyWage(
         farmId: String,
         workerId: String,
         dailyWagePaise: Long,
         validFrom: LocalDate,
         actorRole: MemberRole,
+        preserveBaselinePaise: Long? = null,
     ): Result<Unit>
 
     suspend fun setWorkerStatus(
@@ -151,6 +156,29 @@ interface FarmRepository {
         workerId: String,
         status: WorkerStatus,
     ): Result<Unit>
+
+    /** Checks whether a worker has any attendance, money, or settlement records in Firestore. */
+    suspend fun hasWorkerHistory(
+        farmId: String,
+        workerId: String,
+    ): Result<Boolean>
+
+    /**
+     * Deletes a worker safely:
+     * - If the worker has NO attendance, money, or settlement records, hard-deletes the worker
+     *   plus their wage/group history and photo in one batch.
+     * - If the worker HAS historical records, soft-deletes (`deleted = true`, `status = NOT_COMING`,
+     *   `groupId = null`) so past Week Register, Weekly Pay, and Farm Summary totals remain intact.
+     */
+    suspend fun deleteWorker(
+        farmId: String,
+        workerId: String,
+    ): Result<WorkerDeleteOutcome>
+}
+
+enum class WorkerDeleteOutcome {
+    HARD_DELETED,
+    SOFT_DELETED,
 }
 
 interface AttendanceRepository {

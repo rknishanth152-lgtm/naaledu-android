@@ -98,7 +98,7 @@ data class FarmSessionState(
         get() {
             val gMap = groupById
             return workers
-                .filter { it.status == WorkerStatus.ACTIVE }
+                .filter { !it.deleted && it.status == WorkerStatus.ACTIVE }
                 .sortedWith(
                     compareBy<Worker> { it.groupId == null || it.groupId !in gMap }
                         .thenBy { it.groupId?.let { id -> gMap[id]?.name?.lowercase() }.orEmpty() }
@@ -108,7 +108,7 @@ data class FarmSessionState(
 
     val notComingWorkersOrdered: List<Worker>
         get() = workers
-            .filter { it.status == WorkerStatus.NOT_COMING }
+            .filter { !it.deleted && it.status == WorkerStatus.NOT_COMING }
             .sortedBy { it.name.lowercase() }
 
     fun memberName(uid: String): String =

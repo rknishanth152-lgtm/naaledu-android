@@ -189,6 +189,8 @@ internal object FirestoreMappers {
             dailyWagePaise = doc.getLong("dailyWagePaise") ?: 0L,
             status = status,
             photoVersion = (doc.getLong("photoVersion") ?: 0L).toInt(),
+            deleted = doc.getBoolean("deleted") ?: false,
+            deletedAtEpochMs = doc.getLong("deletedAtEpochMs"),
         )
     }
 
@@ -201,6 +203,10 @@ internal object FirestoreMappers {
         put("dailyWagePaise", worker.dailyWagePaise)
         put("status", worker.status.name)
         put("photoVersion", worker.photoVersion)
+        if (worker.deleted) {
+            put("deleted", true)
+            worker.deletedAtEpochMs?.let { put("deletedAtEpochMs", it) }
+        }
     }
 
     fun toWorkerGroupHistory(doc: DocumentSnapshot): WorkerGroupHistory? {

@@ -322,14 +322,24 @@ class ViewModelsTest {
     )
 
     @Test
-    fun `WorkersGroupsViewModel makes group deletion and wage edits Owner-only, and deleting a group unassigns its workers`() = runTest {
+    fun `WorkersGroupsViewModel allows Member to create and edit groups and change wages, while group deletion remains Owner-only`() = runTest {
         val farmRepo = FakeFarmRepository()
         val memberVm = workersVm(baseSession(role = MemberRole.MEMBER), farmRepo)
         advanceUntilIdle()
 
-        // Member cannot delete group (Owner-only)
+        // Member CAN create and edit groups
+        memberVm.addGroup("River team", GroupColor.TEAL)
+        advanceUntilIdle()
+        assertEquals(1, farmRepo.addedGroups.size)
+        assertEquals("River team", farmRepo.addedGroups.single().name)
+
         val groupItem = memberVm.uiState.value.groups.single()
         assertEquals(2, groupItem.workerCount)
+        memberVm.updateGroup(groupItem, "East Pudur", GroupColor.BRONZE)
+        advanceUntilIdle()
+        assertEquals(listOf(Triple(Fixtures.PUDUR, "East Pudur", GroupColor.BRONZE)), farmRepo.updatedGroups)
+
+        // Member CANNOT delete/archive a group (Owner-only)
         memberVm.deleteGroup(groupItem)
         advanceUntilIdle()
         assertEquals(R.string.error_owner_only, memberVm.uiState.value.messageRes)
@@ -340,11 +350,10 @@ class ViewModelsTest {
         assertEquals(60_000L, cards.getValue(Fixtures.murugan.id).currentDailyWagePaise)
         assertEquals(40_000L, cards.getValue(Fixtures.lakshmi.id).currentDailyWagePaise)
 
-        // Member changing an existing worker's wage -> owner-only error, nothing written
+        // Member CAN change an existing worker's wage mid-week
         memberVm.setWorkerDailyWage(Fixtures.murugan.id, 750L, Fixtures.WED)
         advanceUntilIdle()
-        assertEquals(R.string.error_owner_only, memberVm.uiState.value.messageRes)
-        assertTrue(farmRepo.wageEdits.isEmpty())
+        assertEquals(listOf(Triple(Fixtures.murugan.id, 75_000L, Fixtures.WED)), farmRepo.wageEdits)
 
         // Owner CAN delete a group that still has workers, unassigning all its workers gracefully
         val ownerVm = workersVm(baseSession(role = MemberRole.OWNER), farmRepo)
@@ -658,11 +667,221 @@ class ViewModelsTest {
         assertEquals(3, profileVm.uiState.value.summary?.totalEquivalentHalfUnits)
         assertEquals(WorkerProfileTab.MONEY_PAY, profileVm.uiState.value.selectedTab)
 
-        // Member cannot change daily wage (Owner-only)
+        // Member CAN change daily wage mid-week directly from Worker Profile
         profileVm.setDailyWage(600L, Fixtures.SAT)
         advanceUntilIdle()
-        assertEquals(R.string.error_owner_only, profileVm.uiState.value.messageRes)
-        assertTrue(farmRepo.wageEdits.isEmpty())
+        assertNull(profileVm.uiState.value.messageRes)
+        assertEquals(listOf(Triple("w1", 60_000L, Fixtures.SAT)), farmRepo.wageEdits)
+
+        // Edit Worker dialog can also change daily wage + details cleanly
+        profileVm.updateWorkerDetails("Murugan K", Gender.MAN, null, Fixtures.FRI, newWageRupees = 650L)
+        advanceUntilIdle()
+        assertEquals(2, farmRepo.wageEdits.size)
+        assertEquals(Triple("w1", 65_000L, Fixtures.FRI), farmRepo.wageEdits.last())
+    }
+
+    @Test
+    fun `Delete worker hard-deletes new workers without records and soft-deletes workers with history preserving past totals`() = runTest {
+        val newWorker = Worker("w-new", Fixtures.FARM, "Fresh", Gender.MAN, Fixtures.PUDUR, 50_000L)
+        val histWorker = Worker("w-hist", Fixtures.FARM, "Veteran", Gender.WOMAN, Fixtures.PUDUR, 45_000L)
+        val oldAtt = Attendance(Fixtures.FARM, histWorker.id, Fixtures.MON, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L)))
+        val oldSettlement = Settlement(
+            farmId = Fixtures.FARM,
+            workerId = histWorker.id,
+            weekStart = Fixtures.SUN,
+            weekEnd = Fixtures.SAT,
+            wagesPaise = 45_000L,
+            extrasPaise = 0L,
+            cutsPaise = 0L,
+            advancesPaise = 0L,
+            carriedInPaise = 0L,
+            adjustmentPaise = 0L,
+            paidAmountPaise = 45_000L,
+            carriedOutPaise = 0L,
+            status = SettlementStatus.PAID,
+            paidByUid = Fixtures.SON,
+            paidAtEpochMs = 5_000L,
+        )
+
+        val session = baseSession(
+            role = MemberRole.MEMBER,
+            attendance = listOf(oldAtt),
+            settlements = listOf(oldSettlement),
+        )
+        session.state.value = session.state.value.copy(workers = listOf(newWorker, histWorker))
+        val farmRepo = FakeFarmRepository().apply { workersWithHistoryIds = setOf(histWorker.id) }
+        val attRepo = FakeAttendanceRepository().apply { allAttendance = listOf(oldAtt) }
+        val moneyRepo = FakeMoneyAndSettlementRepository().apply { allSettlements = listOf(oldSettlement) }
+        val photoRepo = FakeWorkerPhotoRepository()
+
+        // Case A: new worker with zero records -> hard delete
+        val newProfileVm = WorkerProfileViewModel(session, farmRepo, attRepo, moneyRepo, photoRepo)
+        newProfileVm.initialize(newWorker.id, SummaryPeriod.ALL_TIME.name)
+        advanceUntilIdle()
+        newProfileVm.requestDeleteWorker()
+        advanceUntilIdle()
+        assertNotNull(newProfileVm.uiState.value.deletePrompt)
+        assertFalse(newProfileVm.uiState.value.deletePrompt!!.hasHistory)
+        var hardDeletedCallback = false
+        newProfileVm.confirmDeleteWorker { hardDeletedCallback = true }
+        advanceUntilIdle()
+        assertTrue(hardDeletedCallback)
+        assertEquals(
+            newWorker.id to com.naaledu.app.domain.repository.WorkerDeleteOutcome.HARD_DELETED,
+            farmRepo.deletedWorkerOutcomes.first(),
+        )
+
+        // Case B: worker with attendance & settlement history -> soft delete
+        val histProfileVm = WorkerProfileViewModel(session, farmRepo, attRepo, moneyRepo, photoRepo)
+        histProfileVm.initialize(histWorker.id, SummaryPeriod.ALL_TIME.name)
+        advanceUntilIdle()
+        histProfileVm.requestDeleteWorker()
+        advanceUntilIdle()
+        assertNotNull(histProfileVm.uiState.value.deletePrompt)
+        assertTrue(histProfileVm.uiState.value.deletePrompt!!.hasHistory)
+        var softDeletedCallback = false
+        histProfileVm.confirmDeleteWorker { softDeletedCallback = true }
+        advanceUntilIdle()
+        assertTrue(softDeletedCallback)
+        assertEquals(
+            histWorker.id to com.naaledu.app.domain.repository.WorkerDeleteOutcome.SOFT_DELETED,
+            farmRepo.deletedWorkerOutcomes.last(),
+        )
+
+        // Simulate Firestore emitting soft-deleted worker: hidden from active rosters & groups,
+        // while Week Register, Weekly Pay & Farm Summary preserve 100% of past totals!
+        val softDeletedWorker = histWorker.copy(
+            deleted = true,
+            deletedAtEpochMs = 99_000L,
+            status = WorkerStatus.NOT_COMING,
+            groupId = null,
+        )
+        session.state.value = session.state.value.copy(workers = listOf(softDeletedWorker))
+        advanceUntilIdle()
+
+        assertTrue(session.state.value.activeWorkersOrdered.isEmpty())
+        assertTrue(session.state.value.notComingWorkersOrdered.isEmpty())
+
+        val wgVm = workersVm(session, farmRepo)
+        advanceUntilIdle()
+        assertTrue(wgVm.uiState.value.activeWorkers.isEmpty())
+        assertTrue(wgVm.uiState.value.notComingWorkers.isEmpty())
+        assertEquals(0, wgVm.uiState.value.groups.single().workerCount)
+
+        val sumVm = FarmSummaryViewModel(session, attRepo, moneyRepo)
+        sumVm.selectPeriod(SummaryPeriod.ALL_TIME)
+        advanceUntilIdle()
+        assertEquals(0, sumVm.uiState.value.summary.activeWorkerCount)
+        assertEquals(0, sumVm.uiState.value.summary.inactiveWorkerCount)
+        assertEquals(45_000L, sumVm.uiState.value.summary.totalSettledPaidPaise)
+        assertEquals(45_000L, sumVm.uiState.value.summary.totalWagesEarnedPaise)
+
+        val payVm = WeeklyPayViewModel(session, farmRepo, attRepo, moneyRepo)
+        advanceUntilIdle()
+        assertEquals(45_000L, payVm.uiState.value.summary.totalPaidPaise)
+    }
+
+    @Test
+    fun `Mid-week daily wage change splits pay accurately before and after effective date`() {
+        val worker = Worker("w-split", Fixtures.FARM, "Karthik", Gender.MAN, Fixtures.PUDUR, 60_000L)
+        val history = listOf(
+            com.naaledu.app.domain.model.WorkerWageHistory(
+                com.naaledu.app.domain.model.WorkerWageHistory.newId(worker.id, Fixtures.SUN, 1_765_000_000_000L),
+                Fixtures.FARM,
+                worker.id,
+                50_000L, // ₹500 on Sun–Tue
+                Fixtures.SUN,
+            ),
+            com.naaledu.app.domain.model.WorkerWageHistory(
+                com.naaledu.app.domain.model.WorkerWageHistory.newId(worker.id, Fixtures.WED, 1_765_000_005_000L),
+                Fixtures.FARM,
+                worker.id,
+                60_000L, // ₹600 from Wed onwards
+                Fixtures.WED,
+            ),
+        )
+        val calc = com.naaledu.app.domain.engine.PayCalculator(com.naaledu.app.domain.engine.WageResolver(history))
+        val breakdown = calc.calculate(
+            com.naaledu.app.domain.engine.PayInput(
+                worker = worker,
+                week = Fixtures.WEEK,
+                dayMarks = mapOf(
+                    Fixtures.MON to AttendanceMark.PRESENT, // ₹500
+                    Fixtures.TUE to AttendanceMark.HALF,    // ₹250
+                    Fixtures.WED to AttendanceMark.PRESENT, // ₹600
+                    Fixtures.THU to AttendanceMark.PRESENT, // ₹600
+                ),
+                moneyEntries = emptyList(),
+            ),
+        )
+        assertEquals(2, breakdown.wageLines.size)
+        assertEquals(195_000L, breakdown.wagesPaise) // ₹500 + ₹250 + ₹600 + ₹600 = ₹1,950
+        assertEquals(195_000L, breakdown.toPayPaise)
+
+        val summary = com.naaledu.app.domain.engine.SummaryCalculator(history).calculateWorkerSummary(
+            worker = worker,
+            group = Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.VIOLET, active = true),
+            workerAttendance = listOf(
+                Attendance(Fixtures.FARM, worker.id, Fixtures.MON, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1L))),
+                Attendance(Fixtures.FARM, worker.id, Fixtures.TUE, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.HALF, 2L))),
+                Attendance(Fixtures.FARM, worker.id, Fixtures.WED, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 3L))),
+                Attendance(Fixtures.FARM, worker.id, Fixtures.THU, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 4L))),
+            ),
+            workerMoneyEntries = emptyList(),
+            workerSettlements = emptyList(),
+            period = SummaryPeriod.THIS_WEEK,
+            today = Fixtures.SAT,
+            settleDay = DayOfWeek.SATURDAY,
+            currentWeek = Fixtures.WEEK,
+        )
+        assertEquals(195_000L, summary.totalWagesEarnedPaise)
+        assertEquals(195_000L, summary.pendingUnpaidPaise)
+    }
+
+    @Test
+    fun `MoneyViewModel lists this week's entries for selected worker and deletes unlocked mistaken entries`() = runTest {
+        val openEntry = MoneyEntry("m-open", Fixtures.FARM, Fixtures.murugan.id, Fixtures.FRI, MoneyType.EXTRA, 10_000L, MoneyReason.BONUS, null, Fixtures.AMMA, 5_000L)
+        val lockedSettlement = Settlement(
+            farmId = Fixtures.FARM,
+            workerId = Fixtures.lakshmi.id,
+            weekStart = Fixtures.SUN,
+            weekEnd = Fixtures.SAT,
+            wagesPaise = 40_000L,
+            extrasPaise = 0L,
+            cutsPaise = 0L,
+            advancesPaise = 0L,
+            carriedInPaise = 0L,
+            adjustmentPaise = 0L,
+            paidAmountPaise = 40_000L,
+            carriedOutPaise = 0L,
+            status = SettlementStatus.PAID,
+        )
+        val lockedEntry = MoneyEntry("m-locked", Fixtures.FARM, Fixtures.lakshmi.id, Fixtures.FRI, MoneyType.ADVANCE, 5_000L, null, null, Fixtures.AMMA, 6_000L)
+
+        val session = baseSession(
+            money = listOf(openEntry, lockedEntry),
+            settlements = listOf(lockedSettlement),
+        )
+        val moneyRepo = FakeMoneyAndSettlementRepository()
+        val vm = MoneyViewModel(session, moneyRepo, UndoManager())
+        vm.initialize(Fixtures.murugan.id, Fixtures.FRI.toString())
+        advanceUntilIdle()
+
+        assertEquals(listOf("m-open"), vm.uiState.value.recentWeekEntries.map { it.id })
+        vm.requestDeleteEntry(openEntry)
+        assertEquals(openEntry, vm.uiState.value.pendingDeleteEntry)
+        vm.confirmDeleteEntry()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.pendingDeleteEntry)
+        assertEquals(listOf("m-open"), moneyRepo.softDeletedIds)
+
+        // Locked entry cannot be deleted
+        vm.selectWorker(Fixtures.lakshmi.id)
+        advanceUntilIdle()
+        assertTrue(Fixtures.FRI in vm.uiState.value.lockedDates)
+        vm.requestDeleteEntry(lockedEntry)
+        assertNull(vm.uiState.value.pendingDeleteEntry)
+        assertEquals(R.string.error_week_locked, vm.uiState.value.errorRes)
     }
 
 }

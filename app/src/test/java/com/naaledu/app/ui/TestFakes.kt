@@ -59,6 +59,7 @@ internal class FakeAttendanceRepository : AttendanceRepository {
 
 internal class FakeMoneyAndSettlementRepository : MoneyAndSettlementRepository {
     val addedEntries = mutableListOf<MoneyEntry>()
+    val softDeletedIds = mutableListOf<String>()
     val paidSettlements = mutableListOf<Settlement>()
     var allMoney: List<MoneyEntry> = emptyList()
     var allSettlements: List<Settlement> = emptyList()
@@ -75,7 +76,10 @@ internal class FakeMoneyAndSettlementRepository : MoneyAndSettlementRepository {
         addedEntries += saved
         return Result.success(saved)
     }
-    override suspend fun softDeleteMoneyEntry(farmId: String, entryId: String) = Result.success(Unit)
+    override suspend fun softDeleteMoneyEntry(farmId: String, entryId: String): Result<Unit> {
+        softDeletedIds += entryId
+        return Result.success(Unit)
+    }
     override fun findPossibleDuplicate(draft: MoneyEntryDraft, cached: List<MoneyEntry>): MoneyEntry? =
         DuplicateMoneyDetector.findPossibleDuplicate(draft, cached)
     override suspend fun markAsPaid(farmId: String, settlement: Settlement, hasOpenConflict: Boolean, existingCached: Settlement?): Result<Settlement> = runCatching {
@@ -102,15 +106,24 @@ internal class FakeFarmRepository : FarmRepository {
     override suspend fun removeMember(farmId: String, targetUid: String, actorRole: MemberRole) = Result.success(Unit)
     override suspend fun touchLastSync(farmId: String, uid: String) {}
     override suspend fun setLastClosedWeekEnd(farmId: String, closedEnd: LocalDate) = Result.success(Unit)
-    override suspend fun addGroup(farmId: String, name: String, color: GroupColor, actorRole: MemberRole) =
-        Result.failure<Group>(UnsupportedOperationException())
-    override suspend fun updateGroup(farmId: String, groupId: String, name: String, color: GroupColor, actorRole: MemberRole) =
-        Result.success(Unit)
+    override suspend fun addGroup(farmId: String, name: String, color: GroupColor, actorRole: MemberRole) = runCatching {
+        val group = Group("g-new-${addedGroups.size}", farmId, name, color, active = true)
+        addedGroups += group
+        group
+    }
+    override suspend fun updateGroup(farmId: String, groupId: String, name: String, color: GroupColor, actorRole: MemberRole) = runCatching {
+        updatedGroups += Triple(groupId, name, color)
+        Unit
+    }
     val addedWorkers = mutableListOf<Worker>()
+    val addedGroups = mutableListOf<Group>()
+    val updatedGroups = mutableListOf<Triple<String, String, GroupColor>>()
     val wageEdits = mutableListOf<Triple<String, Long, LocalDate>>()
     val deletedGroups = mutableListOf<Pair<String, List<String>>>()
     val assignedToGroups = mutableListOf<Pair<String, List<String>>>()
     val removedFromGroupWorkerIds = mutableListOf<String>()
+    val deletedWorkerOutcomes = mutableListOf<Pair<String, com.naaledu.app.domain.repository.WorkerDeleteOutcome>>()
+    var workersWithHistoryIds: Set<String> = emptySet()
 
     override suspend fun deleteGroup(farmId: String, groupId: String, workerIdsInGroup: List<String>, actorRole: MemberRole) = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.DELETE_GROUP)
@@ -133,12 +146,32 @@ internal class FakeFarmRepository : FarmRepository {
         removedFromGroupWorkerIds += workerId
         Unit
     }
-    override suspend fun setWorkerDailyWage(farmId: String, workerId: String, dailyWagePaise: Long, validFrom: LocalDate, actorRole: MemberRole) = runCatching {
-        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WORKER_WAGE)
+    override suspend fun setWorkerDailyWage(
+        farmId: String,
+        workerId: String,
+        dailyWagePaise: Long,
+        validFrom: LocalDate,
+        actorRole: MemberRole,
+        preserveBaselinePaise: Long?,
+    ) = runCatching {
+        require(dailyWagePaise in 1L..10_000_000L)
         wageEdits += Triple(workerId, dailyWagePaise, validFrom)
         Unit
     }
     override suspend fun setWorkerStatus(farmId: String, workerId: String, status: WorkerStatus) = Result.success(Unit)
+
+    override suspend fun hasWorkerHistory(farmId: String, workerId: String): Result<Boolean> =
+        Result.success(workerId in workersWithHistoryIds)
+
+    override suspend fun deleteWorker(farmId: String, workerId: String): Result<com.naaledu.app.domain.repository.WorkerDeleteOutcome> = runCatching {
+        val outcome = if (workerId in workersWithHistoryIds) {
+            com.naaledu.app.domain.repository.WorkerDeleteOutcome.SOFT_DELETED
+        } else {
+            com.naaledu.app.domain.repository.WorkerDeleteOutcome.HARD_DELETED
+        }
+        deletedWorkerOutcomes += workerId to outcome
+        outcome
+    }
 }
 
 internal class FakeWorkerPhotoRepository : WorkerPhotoRepository {

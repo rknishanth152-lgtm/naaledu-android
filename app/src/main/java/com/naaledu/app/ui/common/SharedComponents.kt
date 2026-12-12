@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -358,7 +360,11 @@ fun GroupSectionHeader(
     }
 }
 
-/** Simple 3-option "From which date?" picker (Today / Start of this week / Tomorrow). */
+/**
+ * "From which date?" picker with quick presets (Today / Start of this week / Tomorrow)
+ * plus individual mid-week day chips (`weekStart..today`) for effortless in-between wage edits.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EffectiveDateChoiceRow(
     selectedDate: LocalDate,
@@ -374,6 +380,17 @@ fun EffectiveDateChoiceRow(
         weekStart to stringResource(R.string.date_week_start_option, DateFormatter.shortDate(weekStart, language)),
         today.plusDays(1) to stringResource(R.string.date_tomorrow_option, DateFormatter.shortDate(today.plusDays(1), language)),
     ).distinctBy { it.first }
+
+    // Mid-week days strictly between weekStart and today so users can pick e.g. Wednesday cleanly.
+    val midWeekDays = remember(weekStart, today) {
+        buildList {
+            var d = weekStart.plusDays(1)
+            while (d.isBefore(today) && size < 7) {
+                add(d)
+                d = d.plusDays(1)
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (date, label) ->
@@ -417,6 +434,46 @@ fun EffectiveDateChoiceRow(
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (selected) NaaleduColors.PresentInk else NaaleduColors.InkPrimary,
                     )
+                }
+            }
+        }
+
+        if (midWeekDays.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.date_pick_day_in_week),
+                style = MaterialTheme.typography.labelMedium,
+                color = NaaleduColors.InkSecondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                midWeekDays.forEach { day ->
+                    val selected = day == selectedDate
+                    Surface(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(role = Role.RadioButton) { onSelectDate(day) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (selected) NaaleduColors.PresentSurface else NaaleduColors.PaperSubtle,
+                        border = BorderStroke(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+                        ),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = DateFormatter.dayAndShortDate(day, language),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) NaaleduColors.PresentInk else NaaleduColors.InkPrimary,
+                            )
+                        }
+                    }
                 }
             }
         }

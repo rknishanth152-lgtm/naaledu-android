@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.naaledu.app.core.designsystem.LedgerRule
 import com.naaledu.app.core.designsystem.NaaleduShape
 import com.naaledu.app.core.designsystem.SectionLabel
+import com.naaledu.app.core.designsystem.SemanticState
+import com.naaledu.app.core.designsystem.StateBadge
 import com.naaledu.app.core.designsystem.TactileSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -73,6 +75,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -587,8 +590,144 @@ fun MoneyScreen(
                         )
                     }
                 }
+
+                // This week's entries for this worker (visible Delete button on unlocked entries)
+                if (uiState.recentWeekEntries.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel(stringResource(R.string.money_recent_this_week, workerChoice.worker.name))
+                        uiState.recentWeekEntries.forEach { entry ->
+                            val isEntryLocked = entry.date in uiState.lockedDates
+                            val state = when (entry.type) {
+                                MoneyType.EXTRA -> SemanticState.PRESENT
+                                MoneyType.CUT -> SemanticState.CUT
+                                MoneyType.ADVANCE -> SemanticState.ADVANCE
+                            }
+                            val typeLabel = when (entry.type) {
+                                MoneyType.EXTRA -> stringResource(R.string.state_extra)
+                                MoneyType.CUT -> stringResource(R.string.state_cut)
+                                MoneyType.ADVANCE -> stringResource(R.string.state_advance)
+                            }
+                            Surface(
+                                color = NaaleduColors.CardSurface,
+                                shape = NaaleduShape.Key,
+                                border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            StateBadge(state = state, text = typeLabel)
+                                            Text(
+                                                text = DateFormatter.shortDate(entry.date, language),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = NaaleduColors.InkSecondary,
+                                            )
+                                        }
+                                        val desc = buildList {
+                                            entry.reason?.let { add(stringResource(DateFormatter.reasonRes(it))) }
+                                            entry.note?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                        }.joinToString(" · ")
+                                        if (desc.isNotEmpty()) {
+                                            Text(
+                                                text = desc,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = NaaleduColors.InkSecondary,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = RupeeFormatter.format(entry.amountPaise),
+                                        style = NaaleduTheme.type.numericLabel,
+                                        color = state.ink,
+                                    )
+                                    if (isEntryLocked) {
+                                        Icon(
+                                            imageVector = NaaleduIcons.Lock,
+                                            contentDescription = stringResource(R.string.state_locked),
+                                            tint = NaaleduColors.AbsentInk,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    } else {
+                                        IconButton(
+                                            onClick = {
+                                                haptics.segmentTick()
+                                                viewModel.requestDeleteEntry(entry)
+                                            },
+                                            modifier = Modifier.defaultMinSize(
+                                                minWidth = MinTouchTarget,
+                                                minHeight = MinTouchTarget,
+                                            ),
+                                        ) {
+                                            Icon(
+                                                imageVector = NaaleduIcons.Delete,
+                                                contentDescription = stringResource(R.string.common_delete),
+                                                tint = NaaleduColors.CutInk,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    // Confirm deleting a mistaken money entry
+    uiState.pendingDeleteEntry?.let { entry ->
+        val typeLabel = when (entry.type) {
+            MoneyType.EXTRA -> stringResource(R.string.money_type_extra)
+            MoneyType.CUT -> stringResource(R.string.money_type_cut)
+            MoneyType.ADVANCE -> stringResource(R.string.money_type_advance)
+        }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDeleteEntry,
+            containerColor = NaaleduColors.CardSurface,
+            title = { Text(stringResource(R.string.common_delete), color = NaaleduColors.CutInk) },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.money_delete_confirm,
+                        typeLabel,
+                        RupeeFormatter.format(entry.amountPaise),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = NaaleduColors.InkPrimary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        viewModel.confirmDeleteEntry()
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                    colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.CutInk),
+                ) {
+                    Text(stringResource(R.string.common_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissDeleteEntry,
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                ) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 
     // 1-hour duplicate prompt ("Is this the same?")

@@ -178,7 +178,7 @@
     <string name="pay_unmark_confirm">Un-mark paid for %1$s? Paid before: %2$s. New total: %3$s. Difference: %4$s.</string>
     <string name="pay_already_paid_by">Already paid by %1$s</string>
     <string name="pay_blocked_conflict">Fix the attendance warning before paying.</string>
-    <string name="pay_missing_wage">No daily wage is set for some days. Ask the owner to set this worker\'s wage.</string>
+    <string name="pay_missing_wage">No daily wage is set for some days. Open the worker profile to set a daily wage.</string>
     <string name="pay_summary_title">This week\'s totals</string>
     <string name="pay_summary_paid">Total paid</string>
 
@@ -421,4 +421,17 @@
     <string name="profile_settlement_voided">Voided</string>
     <string name="profile_effective_from">From %1$s</string>
     <string name="profile_active_pill">Active</string>
+
+    <!-- Worker deletion, mid-week wage edits & recent money entries -->
+    <string name="worker_delete">Delete worker</string>
+    <string name="worker_delete_confirm_title">Delete %1$s?</string>
+    <string name="worker_delete_confirm_hard">This worker has no attendance, money, or pay records yet. Deleting will permanently remove %1$s from this farm.</string>
+    <string name="worker_delete_confirm_soft">%1$s has past attendance or pay records. Deleting removes them from active rosters, groups, and daily screens while preserving all past Week Register, Weekly Pay, and Farm Summary totals.</string>
+    <string name="worker_deleted_toast">Deleted %1$s</string>
+    <string name="worker_archived_badge">Removed</string>
+    <string name="worker_wage_saved">Daily wage updated</string>
+    <string name="date_pick_day_in_week">Or pick a day this week</string>
+    <string name="money_recent_this_week">This week\'s entries for %1$s</string>
+    <string name="money_entry_deleted">Money entry deleted</string>
+    <string name="money_delete_confirm">Delete this %1$s of %2$s?</string>
 </resources>

@@ -64,6 +64,9 @@ data class MoneyUiState(
     val note: String = "",
     val isWorkerAbsentOnDate: Boolean = false,
     val isWorkerLockedOnDate: Boolean = false,
+    val recentWeekEntries: List<MoneyEntry> = emptyList(),
+    val lockedDates: Set<LocalDate> = emptySet(),
+    val pendingDeleteEntry: MoneyEntry? = null,
     val duplicatePrompt: DuplicateMoneyPrompt? = null,
     @StringRes val errorRes: Int? = null,
     val isSaving: Boolean = false,
@@ -105,6 +108,9 @@ class MoneyViewModel @Inject constructor(
                             amountDigits = "",
                             selectedReason = null,
                             note = "",
+                            recentWeekEntries = emptyList(),
+                            lockedDates = emptySet(),
+                            pendingDeleteEntry = null,
                             duplicatePrompt = null,
                             errorRes = null,
                         )
@@ -156,7 +162,16 @@ class MoneyViewModel @Inject constructor(
 
     fun clearWorkerSelection() {
         selectedWorkerId = null
-        _uiState.update { it.copy(selectedWorker = null, errorRes = null, duplicatePrompt = null) }
+        _uiState.update {
+            it.copy(
+                selectedWorker = null,
+                recentWeekEntries = emptyList(),
+                lockedDates = emptySet(),
+                pendingDeleteEntry = null,
+                errorRes = null,
+                duplicatePrompt = null,
+            )
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -222,6 +237,45 @@ class MoneyViewModel @Inject constructor(
 
     fun dismissDuplicatePrompt() {
         _uiState.update { it.copy(duplicatePrompt = null) }
+    }
+
+    fun requestDeleteEntry(entry: MoneyEntry) {
+        val session = sessionSource.state.value
+        if (SettlementLocks.isLocked(entry.workerId, entry.date, session.settlementsWindow)) {
+            _uiState.update { it.copy(errorRes = R.string.error_week_locked) }
+            return
+        }
+        _uiState.update { it.copy(pendingDeleteEntry = entry, errorRes = null) }
+    }
+
+    fun dismissDeleteEntry() {
+        _uiState.update { it.copy(pendingDeleteEntry = null) }
+    }
+
+    fun confirmDeleteEntry() {
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        val entry = _uiState.value.pendingDeleteEntry ?: return
+        if (SettlementLocks.isLocked(entry.workerId, entry.date, session.settlementsWindow)) {
+            _uiState.update { it.copy(pendingDeleteEntry = null, errorRes = R.string.error_week_locked) }
+            return
+        }
+        if (!saveInFlight.compareAndSet(false, true)) return
+        _uiState.update { it.copy(pendingDeleteEntry = null, isSaving = true, errorRes = null) }
+        viewModelScope.launch {
+            try {
+                moneyRepository.softDeleteMoneyEntry(farmId, entry.id).fold(
+                    onSuccess = {
+                        _uiState.update { it.copy(isSaving = false) }
+                    },
+                    onFailure = {
+                        _uiState.update { it.copy(isSaving = false, errorRes = R.string.error_generic) }
+                    },
+                )
+            } finally {
+                saveInFlight.set(false)
+            }
+        }
     }
 
     /** Returns false if local validation rejected the save (caller can trigger reject haptic). */
@@ -365,7 +419,7 @@ class MoneyViewModel @Inject constructor(
             }
         val selected = selectedWorkerId?.let { id ->
             workerChoices.firstOrNull { it.worker.id == id }
-                ?: session.workers.firstOrNull { it.id == id }?.let { w ->
+                ?: session.workers.firstOrNull { !it.deleted && it.id == id }?.let { w ->
                     val g = w.groupId?.let { groupMap[it] }
                     MoneyWorkerChoice(w, g?.color, g?.name, session.photoFiles[w.id])
                 }
@@ -397,6 +451,21 @@ class MoneyViewModel @Inject constructor(
             false
         }
 
+        val recentWeekEntries = if (selected != null) {
+            session.moneyWindow
+                .filter { !it.deleted && it.workerId == selected.worker.id && it.date in week }
+                .sortedByDescending { it.addedAtEpochMs }
+        } else {
+            emptyList()
+        }
+        val lockedDates = if (selected != null) {
+            recentWeekEntries
+                .map { it.date }
+                .filterTo(mutableSetOf()) { d -> SettlementLocks.isLocked(selected.worker.id, d, session.settlementsWindow) }
+        } else {
+            emptySet()
+        }
+
         _uiState.update {
             it.copy(
                 workers = workerChoices,
@@ -408,6 +477,8 @@ class MoneyViewModel @Inject constructor(
                 today = session.today,
                 isWorkerAbsentOnDate = isAbsent,
                 isWorkerLockedOnDate = isLocked,
+                recentWeekEntries = recentWeekEntries,
+                lockedDates = lockedDates,
             )
         }
     }

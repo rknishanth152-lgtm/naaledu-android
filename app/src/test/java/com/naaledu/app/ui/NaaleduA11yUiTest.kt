@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -838,7 +839,7 @@ class NaaleduA11yUiTest {
                     period = SummaryPeriod.ALL_TIME,
                     selectedTab = tab,
                     summary = summary,
-                    isOwner = true,
+                    isOwner = false, // Verify Family Member also sees Change daily wage & Delete worker!
                     today = today,
                     weekStart = Fixtures.SUN,
                 ),
@@ -849,7 +850,7 @@ class NaaleduA11yUiTest {
                 onGiveMoney = {},
                 onTakePhoto = {},
                 onPickGallery = {},
-                onUpdateWorker = { _, _, _, _ -> },
+                onUpdateWorker = { _, _, _, _, _ -> },
                 onSetDailyWage = { _, _ -> },
                 onToggleStatus = {},
                 onDeleteMoneyEntry = {},
@@ -857,6 +858,17 @@ class NaaleduA11yUiTest {
             )
         }
 
+        // Prominent Change daily wage & Delete worker buttons visible immediately on Profile Header for Family Members
+        compose.onAllNodesWithText(str(R.string.worker_wage_change))
+            .onFirst()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText(str(R.string.worker_delete))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(str(R.string.profile_total_days_worked)))
         compose.onNodeWithText(str(R.string.profile_total_days_worked)).assertIsDisplayed()
         assertAllClickablesMeetTouchTarget("Worker Profile (Attendance)")
 
@@ -874,11 +886,6 @@ class NaaleduA11yUiTest {
             .performScrollToNode(hasText(str(R.string.profile_tab_wage_history)))
         compose.onNodeWithText(str(R.string.profile_tab_wage_history)).performClick()
         compose.waitForIdle()
-        compose.onNode(hasScrollToIndexAction())
-            .performScrollToNode(hasText(str(R.string.worker_wage_change)))
-        compose.onNodeWithText(str(R.string.worker_wage_change))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
         assertAllClickablesMeetTouchTarget("Worker Profile (Wage History)")
     }
 
@@ -1034,5 +1041,45 @@ class NaaleduA11yUiTest {
         } finally {
             if (!noisyBitmap.isRecycled) noisyBitmap.recycle()
         }
+    }
+
+    @Test
+    fun familyMember_seesAddGroupCtaAndEditGroupInTamil_withAccessibleTargets() {
+        val fakeSession = session()
+        fakeSession.state.value = fakeSession.state.value.copy(
+            authUser = AuthUser(Fixtures.AMMA, "Amma", "amma@example.com"),
+            memberships = listOf(FarmMembership(Fixtures.FARM, "Our Farm", MemberRole.MEMBER, 1_000L)),
+        )
+        val vm = WorkersGroupsViewModel(
+            fakeSession,
+            FakeFarmRepository(),
+            FakeMoneyAndSettlementRepository(),
+            FakeWorkerPhotoRepository(),
+            UndoManager(),
+        )
+        vm.initialize(initialTab = 1)
+        setTamilContent {
+            WorkersGroupsScreen(
+                initialTab = 1,
+                language = AppLanguage.TAMIL,
+                onLanguageChange = {},
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onAddOrJoinFarm = {},
+                onSignOut = {},
+                viewModel = vm,
+            )
+        }
+        compose.waitForIdle()
+        assertPrimaryCta(str(R.string.group_add))
+        assertAllClickablesMeetTouchTarget("Groups Tab (Family Member)")
+
+        // Open group detail -> Edit group button is visible to Family Member too
+        compose.onNodeWithText("Pudur").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.group_edit))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        assertAllClickablesMeetTouchTarget("Group Detail (Family Member)")
     }
 }

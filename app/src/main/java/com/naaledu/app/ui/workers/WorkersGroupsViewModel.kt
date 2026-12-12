@@ -122,6 +122,7 @@ data class WorkersGroupsUiState(
     val groupDetail: GroupDetailState? = null,
     val wizard: AddWorkerWizardState? = null,
     val inviteDisplay: InviteDisplayState? = null,
+    val deleteWorkerPrompt: com.naaledu.app.ui.summary.DeleteWorkerPrompt? = null,
     val isGeneratingInvite: Boolean = false,
     val isBusy: Boolean = false,
     @StringRes val messageRes: Int? = null,
@@ -165,6 +166,7 @@ class WorkersGroupsViewModel @Inject constructor(
                             groupDetail = null,
                             wizard = null,
                             inviteDisplay = null,
+                            deleteWorkerPrompt = null,
                             messageRes = null,
                         )
                     }
@@ -423,7 +425,7 @@ class WorkersGroupsViewModel @Inject constructor(
         }
     }
 
-    /** Owner-only: new daily wage from [validFrom]; earlier weeks keep the old wage. */
+    /** New daily wage from [validFrom]; earlier weeks keep the old wage. Open to any farm member. */
     fun setWorkerDailyWage(workerId: String, wageRupees: Long, validFrom: LocalDate) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
@@ -432,6 +434,12 @@ class WorkersGroupsViewModel @Inject constructor(
             return
         }
         if (!mutationInFlight.compareAndSet(false, true)) return
+        val existingWorker = session.workers.firstOrNull { it.id == workerId }
+        val preserveBaseline = if (existingWorker != null && session.workerWageHistory.none { it.workerId == workerId }) {
+            existingWorker.dailyWagePaise
+        } else {
+            null
+        }
         viewModelScope.launch {
             try {
                 farmRepository.setWorkerDailyWage(
@@ -440,9 +448,10 @@ class WorkersGroupsViewModel @Inject constructor(
                     dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
                     validFrom = validFrom,
                     actorRole = session.currentRole,
+                    preserveBaselinePaise = preserveBaseline,
                 ).onFailure { err ->
-                    val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                    _uiState.update { it.copy(messageRes = res) }
+                    debugLogError("setWorkerDailyWage", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
                 }
             } finally {
                 mutationInFlight.set(false)
@@ -459,6 +468,71 @@ class WorkersGroupsViewModel @Inject constructor(
                 farmRepository.setWorkerStatus(farmId, worker.id, next).onFailure {
                     _uiState.update { it.copy(messageRes = R.string.error_generic) }
                 }
+            } finally {
+                mutationInFlight.set(false)
+            }
+        }
+    }
+
+    fun requestDeleteWorker(worker: Worker) {
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        if (worker.deleted) return
+        if (!mutationInFlight.compareAndSet(false, true)) return
+        _uiState.update { it.copy(isBusy = true, messageRes = null) }
+        viewModelScope.launch {
+            try {
+                val localHasHistory = fetchedWorkerHistory.any { it.workerId == worker.id } ||
+                    session.attendanceWindow.any { it.workerId == worker.id } ||
+                    session.moneyWindow.any { it.workerId == worker.id } ||
+                    session.settlementsWindow.any { it.workerId == worker.id }
+                val hasHistory = if (localHasHistory) {
+                    true
+                } else {
+                    farmRepository.hasWorkerHistory(farmId, worker.id).getOrDefault(true)
+                }
+                if (observedFarmId != farmId) return@launch
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        deleteWorkerPrompt = com.naaledu.app.ui.summary.DeleteWorkerPrompt(
+                            workerId = worker.id,
+                            workerName = worker.name,
+                            hasHistory = hasHistory,
+                        ),
+                    )
+                }
+            } finally {
+                mutationInFlight.set(false)
+            }
+        }
+    }
+
+    fun dismissDeleteWorkerPrompt() {
+        _uiState.update { it.copy(deleteWorkerPrompt = null) }
+    }
+
+    fun confirmDeleteWorker() {
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        val prompt = _uiState.value.deleteWorkerPrompt ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
+        _uiState.update { it.copy(isBusy = true, deleteWorkerPrompt = null, messageRes = null) }
+        viewModelScope.launch {
+            try {
+                farmRepository.deleteWorker(farmId, prompt.workerId).fold(
+                    onSuccess = {
+                        if (selectedWorkerDetailId == prompt.workerId) {
+                            selectedWorkerDetailId = null
+                            fetchedWorkerHistory = emptyList()
+                        }
+                        _uiState.update { it.copy(isBusy = false, workerDetail = null) }
+                    },
+                    onFailure = { err ->
+                        debugLogError("confirmDeleteWorker", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                    },
+                )
             } finally {
                 mutationInFlight.set(false)
             }
@@ -742,20 +816,20 @@ class WorkersGroupsViewModel @Inject constructor(
             .map { it.toCard() }
 
         val groupItems = session.groups.map { group ->
-            GroupListItem(group = group, workerCount = session.workers.count { it.groupId == group.id })
+            GroupListItem(group = group, workerCount = session.workers.count { !it.deleted && it.groupId == group.id })
         }
 
         val groupDetail = selectedGroupDetailId?.let { gid ->
             val group = session.groups.firstOrNull { it.id == gid } ?: return@let null
             val assignedWorkers = session.workers
-                .filter { it.groupId == gid }
+                .filter { !it.deleted && it.groupId == gid }
                 .sortedWith(
                     compareBy<Worker> { it.status != WorkerStatus.ACTIVE }
                         .thenBy { it.name.lowercase() },
                 )
                 .map { it.toCard() }
             val activeNotInGroup = session.workers
-                .filter { it.status == WorkerStatus.ACTIVE && it.groupId != gid }
+                .filter { !it.deleted && it.status == WorkerStatus.ACTIVE && it.groupId != gid }
             val ungroupedCandidates = activeNotInGroup
                 .filter { it.groupId == null || it.groupId !in groupMap }
                 .sortedBy { it.name.lowercase() }

@@ -137,15 +137,25 @@ class SummaryCalculator(
                 settleDay = settleDay,
                 currentWeek = currentWeek,
             )
+        }.filter { s ->
+            !s.worker.deleted ||
+                s.fullDaysCount > 0 ||
+                s.halfDaysCount > 0 ||
+                s.totalExtraPaise > 0L ||
+                s.totalCutPaise > 0L ||
+                s.totalAdvancePaise > 0L ||
+                s.totalSettledPaidPaise > 0L ||
+                s.pendingUnpaidPaise > 0L
         }.sortedWith(
-            compareBy<WorkerCompleteSummary> { it.worker.status != WorkerStatus.ACTIVE }
+            compareBy<WorkerCompleteSummary> { it.worker.deleted }
+                .thenBy { it.worker.status != WorkerStatus.ACTIVE }
                 .thenByDescending { it.totalEquivalentHalfUnits }
                 .thenByDescending { it.pendingUnpaidPaise }
                 .thenBy { it.worker.name.lowercase() },
         )
 
-        val activeCount = workers.count { it.status == WorkerStatus.ACTIVE }
-        val inactiveCount = workers.count { it.status == WorkerStatus.NOT_COMING }
+        val activeCount = workers.count { !it.deleted && it.status == WorkerStatus.ACTIVE }
+        val inactiveCount = workers.count { !it.deleted && it.status == WorkerStatus.NOT_COMING }
 
         val byGroupKey = workerSummaries.groupBy { summary ->
             summary.worker.groupId?.takeIf { it in groupMap }
@@ -365,7 +375,7 @@ class SummaryCalculator(
         groupId = groupId,
         groupName = groupName,
         groupColor = groupColor,
-        workerCount = workers.size,
+        workerCount = workers.count { !it.worker.deleted },
         fullDays = workers.sumOf { it.fullDaysCount },
         halfDays = workers.sumOf { it.halfDaysCount },
         totalEquivalentHalfUnits = workers.sumOf { it.totalEquivalentHalfUnits },

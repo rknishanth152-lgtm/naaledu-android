@@ -48,6 +48,13 @@ enum class WorkerProfileTab {
 }
 
 @Immutable
+data class DeleteWorkerPrompt(
+    val workerId: String,
+    val workerName: String,
+    val hasHistory: Boolean,
+)
+
+@Immutable
 data class WorkerProfileUiState(
     val activeFarmId: String? = null,
     val period: SummaryPeriod = SummaryPeriod.ALL_TIME,
@@ -61,6 +68,7 @@ data class WorkerProfileUiState(
     val weekStart: LocalDate = LocalDate.now(),
     val isLoadingHistory: Boolean = false,
     val isBusy: Boolean = false,
+    val deletePrompt: DeleteWorkerPrompt? = null,
     @StringRes val messageRes: Int? = null,
 )
 
@@ -100,6 +108,7 @@ class WorkerProfileViewModel @Inject constructor(
                             activeFarmId = session.activeFarmId,
                             summary = null,
                             selectedTab = WorkerProfileTab.ATTENDANCE,
+                            deletePrompt = null,
                             messageRes = null,
                             isLoadingHistory = false,
                         )
@@ -191,32 +200,68 @@ class WorkerProfileViewModel @Inject constructor(
         newGender: Gender,
         newGroupId: String?,
         effectiveDate: LocalDate,
+        newWageRupees: Long? = null,
     ) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        val worker = _uiState.value.summary?.worker ?: return
+        val summary = _uiState.value.summary ?: return
+        val worker = summary.worker
         if (newName.trim().isEmpty()) {
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
+            return
+        }
+        val wageChanged = newWageRupees != null &&
+            newWageRupees * PAISE_PER_RUPEE != summary.currentDailyWagePaise
+        if (newWageRupees != null && newWageRupees !in 1L..MAX_WAGE_RUPEES) {
+            _uiState.update { it.copy(messageRes = if (newWageRupees <= 0L) R.string.money_err_zero else R.string.money_err_max) }
             return
         }
         if (!mutationInFlight.compareAndSet(false, true)) return
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
             try {
-                farmRepository.updateWorker(
-                    farmId = farmId,
-                    worker = worker,
-                    newName = newName.trim(),
-                    newGender = newGender,
-                    newGroupId = newGroupId,
-                    changeValidFrom = effectiveDate,
-                ).fold(
-                    onSuccess = { _uiState.update { it.copy(isBusy = false) } },
-                    onFailure = { err ->
+                val detailsChanged = newName.trim() != worker.name ||
+                    newGender != worker.gender ||
+                    newGroupId != worker.groupId
+                if (detailsChanged || !wageChanged) {
+                    val detailsResult = farmRepository.updateWorker(
+                        farmId = farmId,
+                        worker = worker,
+                        newName = newName.trim(),
+                        newGender = newGender,
+                        newGroupId = newGroupId,
+                        changeValidFrom = effectiveDate,
+                    )
+                    if (detailsResult.isFailure) {
+                        val err = detailsResult.exceptionOrNull()!!
                         debugLog("updateWorkerDetails", err)
                         _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
-                    },
-                )
+                        return@launch
+                    }
+                }
+                if (wageChanged) {
+                    val preserveBaseline = if (session.workerWageHistory.none { it.workerId == worker.id }) {
+                        worker.dailyWagePaise
+                    } else {
+                        null
+                    }
+                    farmRepository.setWorkerDailyWage(
+                        farmId = farmId,
+                        workerId = worker.id,
+                        dailyWagePaise = newWageRupees * PAISE_PER_RUPEE,
+                        validFrom = effectiveDate,
+                        actorRole = session.currentRole,
+                        preserveBaselinePaise = preserveBaseline,
+                    ).fold(
+                        onSuccess = { _uiState.update { it.copy(isBusy = false) } },
+                        onFailure = { err ->
+                            debugLog("updateWorkerDetails.wage", err)
+                            _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                        },
+                    )
+                } else {
+                    _uiState.update { it.copy(isBusy = false) }
+                }
             } finally {
                 mutationInFlight.set(false)
             }
@@ -227,15 +272,16 @@ class WorkerProfileViewModel @Inject constructor(
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         val worker = _uiState.value.summary?.worker ?: return
-        if (!session.isOwner) {
-            _uiState.update { it.copy(messageRes = R.string.error_owner_only) }
-            return
-        }
         if (rupees !in 1L..MAX_WAGE_RUPEES) {
             _uiState.update { it.copy(messageRes = if (rupees <= 0L) R.string.money_err_zero else R.string.money_err_max) }
             return
         }
         if (!mutationInFlight.compareAndSet(false, true)) return
+        val preserveBaseline = if (session.workerWageHistory.none { it.workerId == worker.id }) {
+            worker.dailyWagePaise
+        } else {
+            null
+        }
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
             try {
@@ -245,6 +291,7 @@ class WorkerProfileViewModel @Inject constructor(
                     dailyWagePaise = rupees * PAISE_PER_RUPEE,
                     validFrom = validFrom,
                     actorRole = session.currentRole,
+                    preserveBaselinePaise = preserveBaseline,
                 ).fold(
                     onSuccess = { _uiState.update { it.copy(isBusy = false) } },
                     onFailure = { err ->
@@ -271,6 +318,71 @@ class WorkerProfileViewModel @Inject constructor(
                     onSuccess = { _uiState.update { it.copy(isBusy = false) } },
                     onFailure = { err ->
                         debugLog("toggleStatus", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
+        }
+    }
+
+    fun requestDeleteWorker() {
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        val worker = _uiState.value.summary?.worker ?: return
+        if (worker.deleted) return
+        if (!mutationInFlight.compareAndSet(false, true)) return
+        _uiState.update { it.copy(isBusy = true, messageRes = null) }
+        viewModelScope.launch {
+            try {
+                val localHasHistory = allAttendance.any { it.workerId == worker.id } ||
+                    allMoney.any { it.workerId == worker.id } ||
+                    allSettlements.any { it.workerId == worker.id } ||
+                    session.attendanceWindow.any { it.workerId == worker.id } ||
+                    session.moneyWindow.any { it.workerId == worker.id } ||
+                    session.settlementsWindow.any { it.workerId == worker.id }
+                val hasHistory = if (localHasHistory) {
+                    true
+                } else {
+                    farmRepository.hasWorkerHistory(farmId, worker.id).getOrDefault(true)
+                }
+                if (observedFarmId != farmId) return@launch
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        deletePrompt = DeleteWorkerPrompt(
+                            workerId = worker.id,
+                            workerName = worker.name,
+                            hasHistory = hasHistory,
+                        ),
+                    )
+                }
+            } finally {
+                mutationInFlight.set(false)
+            }
+        }
+    }
+
+    fun dismissDeletePrompt() {
+        _uiState.update { it.copy(deletePrompt = null) }
+    }
+
+    fun confirmDeleteWorker(onDeleted: () -> Unit) {
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        val prompt = _uiState.value.deletePrompt ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
+        _uiState.update { it.copy(isBusy = true, deletePrompt = null, messageRes = null) }
+        viewModelScope.launch {
+            try {
+                farmRepository.deleteWorker(farmId, prompt.workerId).fold(
+                    onSuccess = {
+                        _uiState.update { it.copy(isBusy = false) }
+                        onDeleted()
+                    },
+                    onFailure = { err ->
+                        debugLog("confirmDeleteWorker", err)
                         _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
                     },
                 )
@@ -334,7 +446,7 @@ class WorkerProfileViewModel @Inject constructor(
         val worker = workerId?.let { id -> session.workers.firstOrNull { it.id == id } }
         val groupMap = session.groupById
         val activeCounts = session.workers
-            .filter { it.status == WorkerStatus.ACTIVE }
+            .filter { !it.deleted && it.status == WorkerStatus.ACTIVE }
             .groupingBy { it.groupId }
             .eachCount()
         val groupItems = session.groups.map { g -> GroupListItem(g, activeCounts[g.id] ?: 0) }

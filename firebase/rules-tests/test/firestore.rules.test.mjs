@@ -327,26 +327,27 @@ describe('Per-worker wage RBAC', () => {
     await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 0)));
   });
 
-  it('Member CANNOT edit dailyWagePaise on an existing worker', async () => {
-    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), { dailyWagePaise: 60000 }));
+  it('Member CAN edit dailyWagePaise and append workerWageHistory on an existing worker (mid-week wage change)', async () => {
+    const db = amma();
+    const b = writeBatch(db);
+    b.update(doc(db, farmPath(FARM_A, 'workers', W1)), { dailyWagePaise: 60000 });
+    b.set(doc(db, farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W1, OPEN_DATE, T0 + 2))),
+      wageHistoryDoc(FARM_A, W1, 60000, OPEN_DATE, T0 + 2));
+    await assertSucceeds(b.commit());
   });
 
   it('Member CAN edit non-wage fields on an existing worker', async () => {
     await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), { status: 'NOT_COMING' }));
   });
 
-  it('Member CANNOT add a subsequent workerWageHistory row', async () => {
-    await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W1, OPEN_DATE))),
-      wageHistoryDoc(FARM_A, W1, 60000, OPEN_DATE)));
+  it('Member CANNOT write a wage history row for a non-existent worker without creating that worker', async () => {
+    await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'workerWageHistory', wageHistoryId('w-ghost', OPEN_DATE))),
+      wageHistoryDoc(FARM_A, 'w-ghost', 60000, OPEN_DATE)));
   });
 
-  it('Member CANNOT sneak a later history row in a batch that also touches the worker', async () => {
-    const db = amma();
-    const b = writeBatch(db);
-    b.update(doc(db, farmPath(FARM_A, 'workers', W1)), { status: 'ACTIVE' });
-    b.set(doc(db, farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W1, OPEN_DATE))),
-      wageHistoryDoc(FARM_A, W1, 45000, OPEN_DATE));
-    await assertFails(b.commit());
+  it('Member CANNOT write a zero or negative wage on an existing worker', async () => {
+    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), { dailyWagePaise: 0 }));
+    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), { dailyWagePaise: -500 }));
   });
 
   it('Owner CAN edit a worker wage and append workerWageHistory', async () => {
@@ -358,10 +359,51 @@ describe('Per-worker wage RBAC', () => {
     await assertSucceeds(b.commit());
   });
 
-  it('Nobody can edit or delete a workerWageHistory row (append-only)', async () => {
+  it('Nobody can edit or standalone-delete a workerWageHistory row while worker still exists', async () => {
     const p = farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W1, '2026-11-01'));
     await assertFails(updateDoc(doc(son(), p), { dailyWagePaise: 1 }));
     await assertFails(deleteDoc(doc(son(), p)));
+    await assertFails(deleteDoc(doc(amma(), p)));
+  });
+
+  it('Hard-deleting a newly registered worker deletes worker + wageHistory + groupHistory + photo in one batch', async () => {
+    const ghId = 'gh-new-w2';
+    const whId = wageHistoryId(W2, OPEN_DATE, T0 + 5);
+    await seed(async (db) => {
+      await setDoc(doc(db, farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, GROUP));
+      await setDoc(doc(db, farmPath(FARM_A, 'workerWageHistory', whId)), wageHistoryDoc(FARM_A, W2, 50000, OPEN_DATE, T0 + 5));
+      await setDoc(doc(db, farmPath(FARM_A, 'workerGroupHistory', ghId)), {
+        farmId: FARM_A, workerId: W2, groupId: GROUP, gender: 'WOMAN', validFrom: OPEN_DATE,
+      });
+      await setDoc(doc(db, farmPath(FARM_A, 'workerPhotos', W2)), photoDoc(FARM_A, W2, 512));
+    });
+
+    const db = amma();
+    const b = writeBatch(db);
+    b.delete(doc(db, farmPath(FARM_A, 'workers', W2)));
+    b.delete(doc(db, farmPath(FARM_A, 'workerWageHistory', whId)));
+    b.delete(doc(db, farmPath(FARM_A, 'workerGroupHistory', ghId)));
+    b.delete(doc(db, farmPath(FARM_A, 'workerPhotos', W2)));
+    await assertSucceeds(b.commit());
+  });
+
+  it('Soft-deleting an existing worker (preserving ledger history) works cleanly for legacy docs without deleted field', async () => {
+    await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), {
+      deleted: true,
+      deletedAtEpochMs: T0 + 99,
+      status: 'NOT_COMING',
+      groupId: null,
+    }));
+  });
+
+  it('Cross-farm Uncle CANNOT hard-delete or soft-delete a worker on Farm A', async () => {
+    await assertFails(deleteDoc(doc(uncle(), farmPath(FARM_A, 'workers', W1))));
+    await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'workers', W1)), {
+      deleted: true,
+      deletedAtEpochMs: T0 + 99,
+      status: 'NOT_COMING',
+      groupId: null,
+    }));
   });
 
   it('Rejects a wage history id that does not match {workerId}_{validFrom}_{13-digit ms}', async () => {
@@ -434,12 +476,16 @@ describe('General RBAC — Member (Amma)', () => {
       settlementDoc(FARM_A, 'PAID', AMMA, { paidAmountPaise: 240000 })));
   });
 
-  it('CANNOT edit a Group', async () => {
-    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'groups', GROUP)), { name: 'Cotton crew' }));
+  it('CAN edit a Group name and colour (without archiving)', async () => {
+    await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'groups', GROUP)), { name: 'Cotton crew', color: 'BRONZE' }));
   });
 
-  it('CANNOT create a Group', async () => {
-    await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'groups', 'g2')), groupDoc(FARM_A, 'g2')));
+  it('CAN create an active Group', async () => {
+    await assertSucceeds(setDoc(doc(amma(), farmPath(FARM_A, 'groups', 'g2')), groupDoc(FARM_A, 'g2')));
+  });
+
+  it('CANNOT archive (soft-delete) a Group', async () => {
+    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'groups', GROUP)), { active: false }));
   });
 
   it('CANNOT void a PAID Settlement', async () => {
@@ -517,8 +563,8 @@ describe('General RBAC — Owner (Son)', () => {
     await assertSucceeds(deleteDoc(doc(son(), farmPath(FARM_A, 'workers', W1))));
   });
 
-  it('Member CANNOT delete a worker', async () => {
-    await assertFails(deleteDoc(doc(amma(), farmPath(FARM_A, 'workers', W1))));
+  it('Member CAN delete a worker in her own farm', async () => {
+    await assertSucceeds(deleteDoc(doc(amma(), farmPath(FARM_A, 'workers', W1))));
   });
 });
 
@@ -747,14 +793,9 @@ describe('Optional worker groupId & group assignment', () => {
     await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), { groupId: null }));
   });
 
-  it('Member CANNOT sneak a dailyWagePaise edit while assigning or removing groupId', async () => {
-    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), {
+  it('Member CAN update groupId and dailyWagePaise together with valid wage bounds', async () => {
+    await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), {
       groupId: null,
-      dailyWagePaise: 90000,
-    }));
-    await seed(async (db) => setDoc(doc(db, farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, null)));
-    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), {
-      groupId: GROUP,
       dailyWagePaise: 90000,
     }));
   });
@@ -809,15 +850,18 @@ describe('Two-farm mixed-role isolation (Son = OWNER of Farm A & MEMBER of Farm 
     await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID)), { status: 'VOIDED' }));
   });
 
-  it('Son CANNOT use Farm A Owner privileges to create or edit groups on Farm B', async () => {
-    await assertFails(setDoc(doc(son(), farmPath(FARM_B, 'groups', 'gNewB')), groupDoc(FARM_B, 'gNewB')));
-    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'groups', GB1)), { name: 'Hijacked' }));
+  it('Son CAN create/edit groups and change wages as a MEMBER of Farm B, but CANNOT archive Farm B groups', async () => {
+    await assertSucceeds(setDoc(doc(son(), farmPath(FARM_B, 'groups', 'gNewB')), groupDoc(FARM_B, 'gNewB')));
+    await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_B, 'groups', GB1)), { name: 'Paddy Team' }));
+    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'groups', GB1)), { active: false }));
+    await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_B, 'workers', WB1)), { dailyWagePaise: 55000 }));
+    await assertSucceeds(setDoc(doc(son(), farmPath(FARM_B, 'workerWageHistory', wageHistoryId(WB1, OPEN_DATE, T0 + 10))),
+      wageHistoryDoc(FARM_B, WB1, 55000, OPEN_DATE, T0 + 10)));
   });
 
-  it('Son CANNOT change dailyWagePaise or append post-creation workerWageHistory on Farm B', async () => {
-    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'workers', WB1)), { dailyWagePaise: 99000 }));
-    await assertFails(setDoc(doc(son(), farmPath(FARM_B, 'workerWageHistory', wageHistoryId(WB1, OPEN_DATE))),
-      wageHistoryDoc(FARM_B, WB1, 99000, OPEN_DATE)));
+  it('Uncle (non-member of Farm A) CANNOT create or edit groups on Farm A', async () => {
+    await assertFails(setDoc(doc(uncle(), farmPath(FARM_A, 'groups', 'gHack')), groupDoc(FARM_A, 'gHack')));
+    await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'groups', GROUP)), { name: 'Hijacked' }));
   });
 
   it('Son CANNOT void a paid settlement, unlock workerLocks, or remove members on Farm B', async () => {

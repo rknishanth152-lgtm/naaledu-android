@@ -120,7 +120,7 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
         val missing = mutableListOf<Worker>()
 
         for (worker in workers) {
-            if (worker.photoVersion <= 0) continue
+            if (worker.deleted || worker.photoVersion <= 0) continue
             val local = getLocalPhotoFile(worker.id, worker.photoVersion)
             if (local != null) {
                 currentMap[worker.id] = local
@@ -129,7 +129,7 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
             }
         }
         _cachedPhotos.update { existing ->
-            val filtered = existing.filterKeys { id -> workers.any { it.id == id && it.photoVersion > 0 } }
+            val filtered = existing.filterKeys { id -> workers.any { it.id == id && !it.deleted && it.photoVersion > 0 } }
             filtered + currentMap
         }
 

@@ -63,6 +63,7 @@ import com.naaledu.app.ui.workers.WorkersGroupsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -1041,5 +1042,120 @@ class ReleaseStressTest {
         assertEquals(monday, homeVm.uiState.value.today)
         assertEquals(monday, attVm.uiState.value.selectedDate)
         assertEquals(monday, moneyVm.uiState.value.selectedDate)
+    }
+
+    // =========================================================================
+    // 5. SIGN-OUT -> SIGN-IN FARM RESTORATION & BACKWARD COMPATIBILITY
+    // =========================================================================
+
+    @Test
+    fun signOutAndSignBackIn_restoresAllFarmsAndSubcollectionsIdentically() = runTest {
+        val user = AuthUser("uid-owner-live", "Appa", "appa@example.com")
+        val authUserFlow = MutableStateFlow<AuthUser?>(user)
+        val preferredFarmFlow = MutableStateFlow<String?>("farm-live-1")
+
+        val farm1 = Farm("farm-live-1", "Pudur Farm", user.uid, DayOfWeek.SATURDAY, 1_000L)
+        val farm2 = Farm("farm-live-2", "River Plot", "uid-brother", DayOfWeek.SATURDAY, 2_000L)
+        val memberships = listOf(
+            FarmMembership(farm1.id, farm1.name, MemberRole.OWNER, 1_000L),
+            FarmMembership(farm2.id, farm2.name, MemberRole.MEMBER, 2_000L),
+        )
+        val g1 = Group("g-live-1", farm1.id, "Paddy", GroupColor.TEAL, active = true)
+        val w1 = Worker("w-live-1", farm1.id, "Murugan", Gender.MAN, g1.id, 60_000L)
+        val wage1 = WorkerWageHistory(WorkerWageHistory.newId(w1.id, Fixtures.SUN, 1_765_000_000_000L), farm1.id, w1.id, 60_000L, Fixtures.SUN)
+        val att1 = Attendance(farm1.id, w1.id, Fixtures.FRI, mapOf(user.uid to MemberMark(AttendanceMark.PRESENT, 5_000L)))
+        val money1 = MoneyEntry("m-live-1", farm1.id, w1.id, Fixtures.FRI, MoneyType.ADVANCE, 10_000L, null, null, user.uid, 6_000L)
+        val settlement1 = Settlement(
+            farmId = farm1.id,
+            workerId = w1.id,
+            weekStart = Fixtures.SUN.minusDays(7),
+            weekEnd = Fixtures.SUN.minusDays(1),
+            wagesPaise = 300_000L,
+            extrasPaise = 0L,
+            cutsPaise = 0L,
+            advancesPaise = 0L,
+            carriedInPaise = 0L,
+            adjustmentPaise = 0L,
+            paidAmountPaise = 300_000L,
+            carriedOutPaise = 0L,
+            status = SettlementStatus.PAID,
+            paidByUid = user.uid,
+            paidAtEpochMs = 4_000L,
+        )
+
+        val authRepo = object : AuthRepository {
+            override val currentUser: StateFlow<AuthUser?> = authUserFlow.asStateFlow()
+            override suspend fun signInWithGoogle(activityContext: android.content.Context) = Result.success(user)
+            override suspend fun signOut() {
+                preferredFarmFlow.value = null
+                authUserFlow.value = null
+            }
+        }
+        val farmRepo = object : FarmRepository by FakeFarmRepository() {
+            override fun observeMemberships(uid: String) = flowOf(if (uid == user.uid) memberships else emptyList())
+            override fun observeFarm(farmId: String) = flowOf(if (farmId == farm1.id) farm1 else farm2)
+            override fun observeMembers(farmId: String) = flowOf(listOf(Member(user.uid, farmId, user.displayName, MemberRole.OWNER, 1_000L)))
+            override fun observeGroups(farmId: String) = flowOf(if (farmId == farm1.id) listOf(g1) else emptyList())
+            override fun observeWorkers(farmId: String) = flowOf(if (farmId == farm1.id) listOf(w1) else emptyList())
+            override fun observeWorkerWageHistory(farmId: String) = flowOf(if (farmId == farm1.id) listOf(wage1) else emptyList())
+            override fun observeWorkerGroupHistory(farmId: String) = flowOf(emptyList<WorkerGroupHistory>())
+        }
+        val attRepo = object : AttendanceRepository by FakeAttendanceRepository() {
+            override fun observeAttendanceWindow(farmId: String, windowStart: LocalDate) =
+                flowOf(if (farmId == farm1.id) listOf(att1) else emptyList())
+        }
+        val moneyRepo = object : MoneyAndSettlementRepository by FakeMoneyAndSettlementRepository() {
+            override fun observeMoneyWindow(farmId: String, windowStart: LocalDate) =
+                flowOf(if (farmId == farm1.id) listOf(money1) else emptyList())
+            override fun observeSettlementsWindow(farmId: String, windowStart: LocalDate) =
+                flowOf(if (farmId == farm1.id) listOf(settlement1) else emptyList())
+        }
+
+        val storeScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        val store = FarmSessionStore(
+            authRepository = authRepo,
+            farmRepository = farmRepo,
+            attendanceRepository = attRepo,
+            moneyAndSettlementRepository = moneyRepo,
+            workerPhotoRepository = FakeWorkerPhotoRepository(),
+            activeFarmIdFlow = preferredFarmFlow,
+            setPreferredFarmId = { preferredFarmFlow.value = it },
+            syncStatusFlow = MutableStateFlow(SyncStatus.Synced(emptyList(), null)),
+            clearAllSourcesAction = {},
+            clearFarmSourcesAction = {},
+            demoSandbox = DemoSandbox(),
+            undoManager = UndoManager(),
+            scope = storeScope,
+            enableMidnightTicker = false,
+        )
+        advanceUntilIdle()
+        assertEquals(farm1.id, store.state.value.activeFarmId)
+        assertEquals(2, store.state.value.memberships.size)
+        assertEquals(listOf(w1), store.state.value.workers)
+
+        // Sign out completely (clears activeFarmId & authUser)
+        authRepo.signOut()
+        advanceUntilIdle()
+        assertNull(store.state.value.authUser)
+        assertNull(store.state.value.activeFarmId)
+        assertTrue(store.state.value.workers.isEmpty())
+
+        // Sign back in with the exact same Google account -> 100% of farms & records restore cleanly!
+        authUserFlow.value = user
+        advanceUntilIdle()
+
+        val restored = store.state.value
+        assertTrue("membershipsLoaded must settle true", restored.membershipsLoaded)
+        assertEquals("Both farms must be restored", 2, restored.memberships.size)
+        assertEquals("First farm must auto-select instead of getting stuck on Onboarding", farm1.id, restored.activeFarmId)
+        assertEquals(farm1, restored.farm)
+        assertEquals(listOf(g1), restored.groups)
+        assertEquals(listOf(w1), restored.workers)
+        assertEquals(listOf(wage1), restored.workerWageHistory)
+        assertEquals(listOf(att1), restored.attendanceWindow)
+        assertEquals(listOf(money1), restored.moneyWindow)
+        assertEquals(listOf(settlement1), restored.settlementsWindow)
+
+        storeScope.cancel()
     }
 }

@@ -91,9 +91,9 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun signOut() {
+        devicePreferences.setActiveFarmId(null)
         firebaseAuth.signOut()
         firestoreConfig.clearAllSources()
-        devicePreferences.setActiveFarmId(null)
         runCatching {
             CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
         }
