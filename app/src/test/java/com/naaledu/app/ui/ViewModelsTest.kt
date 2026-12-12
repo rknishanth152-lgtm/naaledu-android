@@ -44,6 +44,7 @@ import com.naaledu.app.ui.money.MoneyViewModel
 import com.naaledu.app.ui.pay.WeeklyPayViewModel
 import com.naaledu.app.ui.register.RegisterCellState
 import com.naaledu.app.ui.register.WeekRegisterViewModel
+import com.naaledu.app.ui.workers.WIZARD_STEP_COUNT
 import com.naaledu.app.ui.workers.WorkersGroupsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -112,7 +113,7 @@ class ViewModelsTest {
                 farm = farm,
                 members = members,
                 groups = listOf(group),
-                groupWages = listOf(Fixtures.pudurWage),
+                workerWageHistory = Fixtures.startingWages,
                 workers = listOf(Fixtures.murugan, Fixtures.lakshmi),
                 attendanceWindow = attendance,
                 moneyWindow = money,
@@ -304,16 +305,17 @@ class ViewModelsTest {
         assertEquals(1, vm.uiState.value.dailyTotalHalfUnits[2]) // Tue: 1/2
     }
 
+    private fun workersVm(session: FarmSessionSource, farmRepo: FarmRepository) = WorkersGroupsViewModel(
+        sessionSource = session,
+        farmRepository = farmRepo,
+        moneyRepository = FakeMoneyAndSettlementRepository(),
+        photoRepository = FakeWorkerPhotoRepository(),
+    )
+
     @Test
-    fun `WorkersGroupsViewModel blocks deleting group with workers and enforces Owner-only special wage`() = runTest {
-        val session = baseSession(role = MemberRole.MEMBER)
+    fun `WorkersGroupsViewModel blocks deleting group with workers and makes wage edits Owner-only`() = runTest {
         val farmRepo = FakeFarmRepository()
-        val vm = WorkersGroupsViewModel(
-            sessionSource = session,
-            farmRepository = farmRepo,
-            moneyRepository = FakeMoneyAndSettlementRepository(),
-            photoRepository = FakeWorkerPhotoRepository(),
-        )
+        val vm = workersVm(baseSession(role = MemberRole.MEMBER), farmRepo)
         advanceUntilIdle()
 
         // Group has 2 workers -> blocked
@@ -322,10 +324,67 @@ class ViewModelsTest {
         vm.deleteGroup(groupItem)
         assertEquals(R.string.group_delete_blocked, vm.uiState.value.messageRes)
 
-        // Member trying to set special wage -> owner-only error
-        vm.setSpecialWage(Fixtures.murugan.id, 750L)
+        // Each worker card shows that worker's own wage
+        val cards = vm.uiState.value.activeWorkers.associateBy { it.worker.id }
+        assertEquals(60_000L, cards.getValue(Fixtures.murugan.id).currentDailyWagePaise)
+        assertEquals(40_000L, cards.getValue(Fixtures.lakshmi.id).currentDailyWagePaise)
+
+        // Member changing an existing worker's wage -> owner-only error, nothing written
+        vm.setWorkerDailyWage(Fixtures.murugan.id, 750L, Fixtures.WED)
         advanceUntilIdle()
         assertEquals(R.string.error_owner_only, vm.uiState.value.messageRes)
+        assertTrue(farmRepo.wageEdits.isEmpty())
+    }
+
+    @Test
+    fun `WorkersGroupsViewModel Owner wage edit appends from the chosen date in paise`() = runTest {
+        val farmRepo = FakeFarmRepository()
+        val vm = workersVm(baseSession(role = MemberRole.OWNER), farmRepo)
+        advanceUntilIdle()
+
+        vm.setWorkerDailyWage(Fixtures.murugan.id, 650L, Fixtures.WED)
+        advanceUntilIdle()
+        assertEquals(listOf(Triple(Fixtures.murugan.id, 65_000L, Fixtures.WED)), farmRepo.wageEdits)
+
+        vm.setWorkerDailyWage(Fixtures.murugan.id, 0L, Fixtures.WED)
+        assertEquals(R.string.error_wage_required, vm.uiState.value.messageRes)
+        assertEquals(1, farmRepo.wageEdits.size)
+    }
+
+    @Test
+    fun `Add Worker wizard has 5 steps and a member can set the starting daily wage`() = runTest {
+        val farmRepo = FakeFarmRepository()
+        val vm = workersVm(baseSession(role = MemberRole.MEMBER), farmRepo)
+        advanceUntilIdle()
+
+        vm.startAddWorkerWizard()
+        repeat(4) { vm.wizardNext() }
+        // Name is required on step 2
+        assertEquals(2, vm.uiState.value.wizard!!.step)
+        assertEquals(R.string.error_name_required, vm.uiState.value.wizard!!.errorRes)
+        vm.wizardUpdateName("Velu")
+        repeat(4) { vm.wizardNext() }
+        assertEquals(WIZARD_STEP_COUNT, vm.uiState.value.wizard!!.step)
+
+        // Saving without a wage stays on the wage step
+        vm.wizardSaveWorker()
+        assertEquals(R.string.error_wage_required, vm.uiState.value.wizard!!.errorRes)
+        assertTrue(farmRepo.addedWorkers.isEmpty())
+
+        // Keyboard input is cleaned: leading zeros/commas dropped, capped at ₹99,999
+        vm.wizardUpdateWage("0045,1")
+        assertEquals("451", vm.uiState.value.wizard!!.wageDigits)
+        vm.wizardUpdateWage("1234567")
+        assertEquals("12345", vm.uiState.value.wizard!!.wageDigits)
+        vm.wizardUpdateWage("451")
+
+        vm.wizardSaveWorker()
+        advanceUntilIdle()
+        val created = farmRepo.addedWorkers.single()
+        assertEquals("Velu", created.name)
+        assertEquals(45_100L, created.dailyWagePaise)
+        assertEquals(Fixtures.PUDUR, created.groupId)
+        assertNull(vm.uiState.value.wizard)
     }
 
     // ---- Lightweight test fakes ----
@@ -381,29 +440,37 @@ class ViewModelsTest {
         override fun observeFarm(farmId: String) = emptyFlow<Farm?>()
         override fun observeMembers(farmId: String) = emptyFlow<List<Member>>()
         override fun observeGroups(farmId: String) = emptyFlow<List<Group>>()
-        override fun observeGroupWages(farmId: String) = emptyFlow<List<com.naaledu.app.domain.model.GroupWage>>()
         override fun observeWorkers(farmId: String) = emptyFlow<List<Worker>>()
         override fun observeWorkerGroupHistory(farmId: String) = emptyFlow<List<com.naaledu.app.domain.model.WorkerGroupHistory>>()
+        override fun observeWorkerWageHistory(farmId: String) = emptyFlow<List<com.naaledu.app.domain.model.WorkerWageHistory>>()
         override suspend fun createFarm(farmName: String, ownerDisplayName: String, ownerUid: String) = Result.failure<Farm>(UnsupportedOperationException())
         override suspend fun createInvite(farmId: String, farmName: String, createdByUid: String) = Result.failure<FarmInvite>(UnsupportedOperationException())
         override suspend fun redeemInvite(code: String, memberDisplayName: String, memberUid: String) = Result.failure<FarmMembership>(UnsupportedOperationException())
         override suspend fun removeMember(farmId: String, targetUid: String, actorRole: MemberRole) = Result.success(Unit)
         override suspend fun touchLastSync(farmId: String, uid: String) {}
         override suspend fun setLastClosedWeekEnd(farmId: String, closedEnd: LocalDate) = Result.success(Unit)
-        override suspend fun addGroup(farmId: String, name: String, color: GroupColor, menWagePaise: Long, womenWagePaise: Long, validFrom: LocalDate, actorRole: MemberRole) =
+        override suspend fun addGroup(farmId: String, name: String, color: GroupColor, actorRole: MemberRole) =
             Result.failure<Group>(UnsupportedOperationException())
-        override suspend fun updateGroup(farmId: String, groupId: String, name: String, color: GroupColor, newMenWagePaise: Long, newWomenWagePaise: Long, wageValidFrom: LocalDate, wageChanged: Boolean, actorRole: MemberRole) =
+        override suspend fun updateGroup(farmId: String, groupId: String, name: String, color: GroupColor, actorRole: MemberRole) =
             Result.success(Unit)
         override suspend fun deleteGroup(farmId: String, groupId: String, workersInGroup: Int, actorRole: MemberRole) = runCatching {
             RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.DELETE_GROUP)
             check(workersInGroup == 0)
         }
-        override suspend fun addWorker(farmId: String, name: String, gender: Gender, groupId: String, validFrom: LocalDate) =
-            Result.failure<Worker>(UnsupportedOperationException())
+        val addedWorkers = mutableListOf<Worker>()
+        val wageEdits = mutableListOf<Triple<String, Long, LocalDate>>()
+
+        override suspend fun addWorker(farmId: String, name: String, gender: Gender, groupId: String, dailyWagePaise: Long, validFrom: LocalDate) =
+            runCatching {
+                require(dailyWagePaise > 0)
+                Worker("w-new-${addedWorkers.size}", farmId, name, gender, groupId, dailyWagePaise).also { addedWorkers += it }
+            }
         override suspend fun updateWorker(farmId: String, worker: Worker, newName: String, newGender: Gender, newGroupId: String, changeValidFrom: LocalDate) =
             Result.success(Unit)
-        override suspend fun setWorkerSpecialWage(farmId: String, workerId: String, specialWagePaise: Long?, actorRole: MemberRole) = runCatching {
-            RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.SET_SPECIAL_WAGE)
+        override suspend fun setWorkerDailyWage(farmId: String, workerId: String, dailyWagePaise: Long, validFrom: LocalDate, actorRole: MemberRole) = runCatching {
+            RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WORKER_WAGE)
+            wageEdits += Triple(workerId, dailyWagePaise, validFrom)
+            Unit
         }
         override suspend fun setWorkerStatus(farmId: String, workerId: String, status: WorkerStatus) = Result.success(Unit)
     }

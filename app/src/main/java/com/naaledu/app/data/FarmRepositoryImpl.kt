@@ -11,11 +11,11 @@ import com.naaledu.app.domain.model.Farm
 import com.naaledu.app.domain.model.Gender
 import com.naaledu.app.domain.model.Group
 import com.naaledu.app.domain.model.GroupColor
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MemberRole
 import com.naaledu.app.domain.model.Worker
 import com.naaledu.app.domain.model.WorkerGroupHistory
+import com.naaledu.app.domain.model.WorkerWageHistory
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.domain.repository.ExpiredInviteCodeException
 import com.naaledu.app.domain.repository.FarmInvite
@@ -128,16 +128,16 @@ class FarmRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun observeGroupWages(farmId: String): Flow<List<GroupWage>> = callbackFlow {
-        val sourceKey = "groupWages:$farmId"
+    override fun observeWorkerWageHistory(farmId: String): Flow<List<WorkerWageHistory>> = callbackFlow {
+        val sourceKey = "workerWageHistory:$farmId"
         val registration = firestore.collection("farms")
             .document(farmId)
-            .collection("groupWages")
+            .collection("workerWageHistory")
             .addSnapshotListener(MetadataChanges.INCLUDE) { snap, err ->
                 if (err != null) return@addSnapshotListener
                 if (snap != null) {
                     firestoreConfig.reportSnapshotMetadata(sourceKey, snap.metadata)
-                    trySend(snap.documents.mapNotNull(FirestoreMappers::toGroupWage))
+                    trySend(snap.documents.mapNotNull { FirestoreMappers.toWorkerWageHistory(it, farmId) })
                 }
             }
         awaitClose {
@@ -371,43 +371,21 @@ class FarmRepositoryImpl @Inject constructor(
         farmId: String,
         name: String,
         color: GroupColor,
-        menWagePaise: Long,
-        womenWagePaise: Long,
-        validFrom: LocalDate,
         actorRole: MemberRole,
     ): Result<Group> = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_GROUP)
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Group name required" }
-        require(menWagePaise > 0 && womenWagePaise > 0) { "Wages must be positive" }
 
         if (demoSandbox.isActive.value) {
-            val id = "demo-grp-${System.nanoTime()}"
-            val group = Group(id, farmId, cleanName, color, active = true)
-            val wage = GroupWage("demo-gw-${System.nanoTime()}", id, menWagePaise, womenWagePaise, validFrom)
-            demoSandbox.updateState { c ->
-                c.copy(groups = (c.groups + group).sortedBy { it.name.lowercase() }, groupWages = c.groupWages + wage)
-            }
+            val group = Group("demo-grp-${System.nanoTime()}", farmId, cleanName, color, active = true)
+            demoSandbox.updateState { c -> c.copy(groups = (c.groups + group).sortedBy { it.name.lowercase() }) }
             return@runCatching group
         }
 
-        val farmRef = firestore.collection("farms").document(farmId)
-        val groupRef = farmRef.collection("groups").document()
-        val wageRef = farmRef.collection("groupWages").document()
-
+        val groupRef = firestore.collection("farms").document(farmId).collection("groups").document()
         val group = Group(id = groupRef.id, farmId = farmId, name = cleanName, color = color, active = true)
-        val wage = GroupWage(
-            id = wageRef.id,
-            groupId = group.id,
-            menWagePaise = menWagePaise,
-            womenWagePaise = womenWagePaise,
-            validFrom = validFrom,
-        )
-
-        val batch = firestore.batch()
-        batch.set(groupRef, FirestoreMappers.groupToMap(group))
-        batch.set(wageRef, FirestoreMappers.groupWageToMap(farmId, wage))
-        batch.commit().awaitResult()
+        groupRef.set(FirestoreMappers.groupToMap(group)).awaitResult()
         group
     }
 
@@ -416,56 +394,22 @@ class FarmRepositoryImpl @Inject constructor(
         groupId: String,
         name: String,
         color: GroupColor,
-        newMenWagePaise: Long,
-        newWomenWagePaise: Long,
-        wageValidFrom: LocalDate,
-        wageChanged: Boolean,
         actorRole: MemberRole,
     ): Result<Unit> = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_GROUP)
-        if (wageChanged) RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WAGE)
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Group name required" }
-        require(newMenWagePaise > 0 && newWomenWagePaise > 0) { "Wages must be positive" }
 
         if (demoSandbox.isActive.value) {
             demoSandbox.updateState { c ->
-                val updatedGroups = c.groups.map {
-                    if (it.id == groupId) it.copy(name = cleanName, color = color) else it
-                }
-                val updatedWages = if (wageChanged) {
-                    c.groupWages + GroupWage("demo-gw-${System.nanoTime()}", groupId, newMenWagePaise, newWomenWagePaise, wageValidFrom)
-                } else {
-                    c.groupWages
-                }
-                c.copy(groups = updatedGroups, groupWages = updatedWages)
+                c.copy(groups = c.groups.map { if (it.id == groupId) it.copy(name = cleanName, color = color) else it })
             }
             return@runCatching
         }
 
-        val farmRef = firestore.collection("farms").document(farmId)
-        val groupRef = farmRef.collection("groups").document(groupId)
-        val batch = firestore.batch()
-        batch.update(
-            groupRef,
-            mapOf(
-                "name" to cleanName,
-                "color" to color.name,
-            ),
-        )
-        if (wageChanged) {
-            // Append-only wage history: never overwrite earlier GroupWage rows
-            val wageRef = farmRef.collection("groupWages").document()
-            val wage = GroupWage(
-                id = wageRef.id,
-                groupId = groupId,
-                menWagePaise = newMenWagePaise,
-                womenWagePaise = newWomenWagePaise,
-                validFrom = wageValidFrom,
-            )
-            batch.set(wageRef, FirestoreMappers.groupWageToMap(farmId, wage))
-        }
-        batch.commit().awaitResult()
+        firestore.collection("farms").document(farmId).collection("groups").document(groupId)
+            .update(mapOf("name" to cleanName, "color" to color.name))
+            .awaitResult()
     }
 
     override suspend fun deleteGroup(
@@ -493,16 +437,26 @@ class FarmRepositoryImpl @Inject constructor(
         name: String,
         gender: Gender,
         groupId: String,
+        dailyWagePaise: Long,
         validFrom: LocalDate,
     ): Result<Worker> = runCatching {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Worker name required" }
+        require(dailyWagePaise > 0) { "Daily wage must be positive" }
+        val nowMs = System.currentTimeMillis()
 
         if (demoSandbox.isActive.value) {
-            val worker = Worker("demo-w-${System.nanoTime()}", farmId, cleanName, gender, groupId)
+            val worker = Worker("demo-w-${System.nanoTime()}", farmId, cleanName, gender, groupId, dailyWagePaise)
             val history = WorkerGroupHistory(worker.id, groupId, gender, validFrom)
+            val wage = WorkerWageHistory(
+                WorkerWageHistory.newId(worker.id, validFrom, nowMs), farmId, worker.id, dailyWagePaise, validFrom,
+            )
             demoSandbox.updateState { c ->
-                c.copy(workers = c.workers + worker, workerGroupHistory = c.workerGroupHistory + history)
+                c.copy(
+                    workers = c.workers + worker,
+                    workerGroupHistory = c.workerGroupHistory + history,
+                    workerWageHistory = c.workerWageHistory + wage,
+                )
             }
             return@runCatching worker
         }
@@ -517,7 +471,7 @@ class FarmRepositoryImpl @Inject constructor(
             name = cleanName,
             gender = gender,
             groupId = groupId,
-            specialWagePaise = null,
+            dailyWagePaise = dailyWagePaise,
             status = WorkerStatus.ACTIVE,
             photoVersion = 0,
         )
@@ -528,9 +482,20 @@ class FarmRepositoryImpl @Inject constructor(
             validFrom = validFrom,
         )
 
+        // Initial wage row is written with the worker so past weeks stay fixed after later edits.
+        val wage = WorkerWageHistory(
+            id = WorkerWageHistory.newId(worker.id, validFrom, nowMs),
+            farmId = farmId,
+            workerId = worker.id,
+            dailyWagePaise = dailyWagePaise,
+            validFrom = validFrom,
+        )
+        val wageRef = farmRef.collection("workerWageHistory").document(wage.id)
+
         val batch = firestore.batch()
         batch.set(workerRef, FirestoreMappers.workerToMap(worker))
         batch.set(historyRef, FirestoreMappers.workerGroupHistoryToMap(farmId, history))
+        batch.set(wageRef, FirestoreMappers.workerWageHistoryToMap(wage))
         batch.commit().awaitResult()
         worker
     }
@@ -585,26 +550,37 @@ class FarmRepositoryImpl @Inject constructor(
         batch.commit().awaitResult()
     }
 
-    override suspend fun setWorkerSpecialWage(
+    override suspend fun setWorkerDailyWage(
         farmId: String,
         workerId: String,
-        specialWagePaise: Long?,
+        dailyWagePaise: Long,
+        validFrom: LocalDate,
         actorRole: MemberRole,
     ): Result<Unit> = runCatching {
-        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.SET_SPECIAL_WAGE)
-        if (specialWagePaise != null) require(specialWagePaise > 0) { "Special wage must be positive" }
+        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WORKER_WAGE)
+        require(dailyWagePaise > 0) { "Daily wage must be positive" }
+        val wage = WorkerWageHistory(
+            id = WorkerWageHistory.newId(workerId, validFrom, System.currentTimeMillis()),
+            farmId = farmId,
+            workerId = workerId,
+            dailyWagePaise = dailyWagePaise,
+            validFrom = validFrom,
+        )
         if (demoSandbox.isActive.value) {
             demoSandbox.updateState { c ->
-                c.copy(workers = c.workers.map { if (it.id == workerId) it.copy(specialWagePaise = specialWagePaise) else it })
+                c.copy(
+                    workers = c.workers.map { if (it.id == workerId) it.copy(dailyWagePaise = dailyWagePaise) else it },
+                    workerWageHistory = c.workerWageHistory + wage,
+                )
             }
             return@runCatching
         }
-        firestore.collection("farms")
-            .document(farmId)
-            .collection("workers")
-            .document(workerId)
-            .update("specialWagePaise", specialWagePaise)
-            .awaitResult()
+        // Append-only: a new history row from validFrom; earlier rows (and past weeks) never change.
+        val farmRef = firestore.collection("farms").document(farmId)
+        val batch = firestore.batch()
+        batch.update(farmRef.collection("workers").document(workerId), "dailyWagePaise", dailyWagePaise)
+        batch.set(farmRef.collection("workerWageHistory").document(wage.id), FirestoreMappers.workerWageHistoryToMap(wage))
+        batch.commit().awaitResult()
     }
 
     override suspend fun setWorkerStatus(

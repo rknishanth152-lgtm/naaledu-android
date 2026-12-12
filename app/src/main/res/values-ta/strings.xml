@@ -178,7 +178,7 @@
     <string name="pay_unmark_confirm">%1$s-க்கு கொடுத்ததை நீக்கவா? முன்பு கொடுத்தது: %2$s. புதிய மொத்தம்: %3$s. வித்தியாசம்: %4$s.</string>
     <string name="pay_already_paid_by">%1$s ஏற்கனவே கொடுத்துவிட்டார்</string>
     <string name="pay_blocked_conflict">கொடுப்பதற்கு முன் வருகை எச்சரிக்கையைச் சரிசெய்யுங்கள்.</string>
-    <string name="pay_missing_wage">சில நாட்களுக்குக் கூலி அமைக்கவில்லை. குழுக் கூலியை அமைக்க உரிமையாளரிடம் சொல்லுங்கள்.</string>
+    <string name="pay_missing_wage">சில நாட்களுக்குத் தினக் கூலி இல்லை. இந்தத் தொழிலாளியின் கூலியை அமைக்க உரிமையாளரிடம் கேளுங்கள்.</string>
     <string name="pay_summary_title">இந்த வார மொத்தம்</string>
     <string name="pay_summary_paid">மொத்தம் கொடுத்தது</string>
 
@@ -211,9 +211,6 @@
     <string name="group_name_label">குழுவின் பெயர்</string>
     <string name="group_name_hint">எ.கா. புதூர் குழு</string>
     <string name="group_color_label">நிறம்</string>
-    <string name="group_men_wage">ஆண் தினக் கூலி</string>
-    <string name="group_women_wage">பெண் தினக் கூலி</string>
-    <string name="group_wage_from_date">எந்தத் தேதியிலிருந்து?</string>
     <string name="group_workers_count">%1$d ஆட்கள்</string>
     <string name="group_delete_blocked">முதலில் ஆட்களை வேறு குழுவுக்கு மாற்றுங்கள்.</string>
     <string name="group_color_violet">ஊதா</string>
@@ -234,8 +231,6 @@
     <string name="worker_step_group">குழு</string>
     <string name="worker_daily_wage">தினக் கூலி: %1$s</string>
     <string name="worker_search_hint">ஆட்களைத் தேடு</string>
-    <string name="worker_special_wage">சிறப்புக் கூலி</string>
-    <string name="worker_special_tag">சிறப்பு</string>
     <string name="worker_stop">நிறுத்து: வருவதில்லை</string>
     <string name="worker_delete_blocked">இவருக்குப் பதிவுகள் உள்ளதால் நீக்க முடியாது. பதிலாக \"வருவதில்லை\" எனக் குறியுங்கள்.</string>
     <string name="worker_this_week">இந்த வாரம்</string>
@@ -317,16 +312,13 @@
     <string name="pay_unmarked_toast">%1$s-க்கு கொடுத்தது நீக்கப்பட்டது</string>
     <string name="reg_empty">காட்ட ஆட்கள் இல்லை.</string>
     <string name="reg_worker_col">ஆள்</string>
-    <string name="wg_no_groups">முதலில் ஆண், பெண் தினக் கூலியுடன் ஒரு குழுவைச் சேருங்கள்.</string>
+    <string name="wg_no_groups">முதலில் ஒரு குழுவைச் சேர்க்கவும். குழு ஒவ்வொரு தொழிலாளிக்கும் ஒரு நிறம் தரும்.</string>
     <string name="wg_no_workers">இன்னும் ஆட்கள் இல்லை. கீழே ஆளைச் சேர் என்பதைத் தொடவும்.</string>
-    <string name="worker_wizard_step">படி %1$d / 4</string>
+    <string name="worker_wizard_step">படி %1$d / 5</string>
     <string name="worker_reactivate">மீண்டும் வருகிறார் எனக் குறி</string>
     <string name="worker_not_coming_section">வருவதில்லை (%1$d)</string>
-    <string name="worker_special_wage_hint">குழுக் கூலியைப் பயன்படுத்த காலியாக விடுங்கள்</string>
-    <string name="worker_special_wage_clear">குழுக் கூலியைப் பயன்படுத்து</string>
     <string name="worker_edit_title">ஆளை மாற்று</string>
     <string name="worker_no_money_history">இன்னும் பணப் பதிவுகள் இல்லை.</string>
-    <string name="worker_group_wage_pair">ஆண் %1$s · பெண் %2$s</string>
     <string name="worker_photo_selected">புகைப்படம் தயார் (%1$d KB)</string>
     <string name="worker_photo_update">புகைப்படத்தை மாற்று</string>
     <string name="family_synced_hours_ago">%1$d மணி முன் ஒத்திசைந்தது</string>
@@ -335,11 +327,17 @@
     <string name="family_you_tag">நீங்கள்</string>
     <string name="family_copy_code">குறியீட்டை நகலெடு</string>
     <string name="family_code_copied">குறியீடு நகலெடுக்கப்பட்டது</string>
-    <string name="group_owner_only_note">பண்ணை உரிமையாளர் மட்டுமே குழுக்களையும் கூலிகளையும் மாற்ற முடியும்.</string>
+    <string name="group_owner_only_note">பண்ணை உரிமையாளர் மட்டுமே குழுக்களைச் சேர்க்கவோ மாற்றவோ முடியும்.</string>
     <string name="date_today_option">இன்று (%1$s)</string>
     <string name="date_week_start_option">இந்த வாரத் தொடக்கம் (%1$s)</string>
     <string name="date_tomorrow_option">நாளை (%1$s)</string>
     <string name="error_qr_scan_failed">QR குறியீட்டைப் படிக்க முடியவில்லை. 6 இலக்கக் குறியீட்டை உள்ளிடுங்கள்.</string>
     <string name="conflict_resolve_title">வருகையைச் சரிபார்</string>
     <string name="onb_demo_preview">6 திரைகளையும் பார் (மாதிரி)</string>
+    <string name="worker_step_wage">தினக் கூலி எவ்வளவு?</string>
+    <string name="worker_wage_hint">ஒரு முழு நாளுக்கான பணம். அரை நாளுக்கு இதில் பாதி.</string>
+    <string name="worker_wage_label">தினக் கூலி (ரூபாய்)</string>
+    <string name="worker_wage_change">தினக் கூலியை மாற்று</string>
+    <string name="worker_wage_change_note">முந்தைய வாரங்கள் பழைய கூலியிலேயே இருக்கும்.</string>
+    <string name="worker_wage_owner_note">பண்ணை உரிமையாளர் மட்டுமே தொழிலாளியின் கூலியை மாற்ற முடியும்.</string>
 </resources>

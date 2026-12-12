@@ -9,7 +9,6 @@ import com.naaledu.app.domain.model.Farm
 import com.naaledu.app.domain.model.Gender
 import com.naaledu.app.domain.model.Group
 import com.naaledu.app.domain.model.GroupColor
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MemberMark
 import com.naaledu.app.domain.model.MemberRole
@@ -20,6 +19,7 @@ import com.naaledu.app.domain.model.Settlement
 import com.naaledu.app.domain.model.SettlementStatus
 import com.naaledu.app.domain.model.Worker
 import com.naaledu.app.domain.model.WorkerGroupHistory
+import com.naaledu.app.domain.model.WorkerWageHistory
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.domain.repository.AuthUser
 import com.naaledu.app.domain.repository.FarmMembership
@@ -112,22 +112,29 @@ class DemoSandbox @Inject constructor() {
         val gKovil = Group("grp-kovil", farmId, "Kovil Group", GroupColor.TEAL, active = true)
 
         val validStart = week.start.minusDays(30)
-        val groupWages = listOf(
-            GroupWage("gw-pudur", gPudur.id, menWagePaise = 60_000L, womenWagePaise = 40_000L, validFrom = validStart),
-            GroupWage("gw-kovil", gKovil.id, menWagePaise = 70_000L, womenWagePaise = 45_000L, validFrom = validStart),
+        // Every worker has their own daily wage (Selvi's odd ₹451 keeps exact half-day paise).
+        val murugan = Worker("w-murugan", farmId, "Murugan", Gender.MAN, gPudur.id, dailyWagePaise = 60_000L)
+        val lakshmi = Worker("w-lakshmi", farmId, "Lakshmi", Gender.WOMAN, gPudur.id, dailyWagePaise = 40_000L)
+        val velu = Worker("w-velu", farmId, "Velu", Gender.MAN, gPudur.id, dailyWagePaise = 55_000L)
+        val selvi = Worker("w-selvi", farmId, "Selvi", Gender.WOMAN, gPudur.id, dailyWagePaise = 45_100L)
+        val ponnan = Worker("w-ponnan", farmId, "Ponnan", Gender.MAN, gKovil.id, dailyWagePaise = 50_000L)
+        val kannan = Worker("w-kannan", farmId, "Kannan", Gender.MAN, gKovil.id, dailyWagePaise = 70_000L)
+        val kavitha = Worker("w-kavitha", farmId, "Kavitha", Gender.WOMAN, gKovil.id, dailyWagePaise = 45_000L)
+        val raman = Worker(
+            "w-raman", farmId, "Raman", Gender.MAN, gPudur.id,
+            dailyWagePaise = 60_000L, status = WorkerStatus.NOT_COMING,
         )
-
-        val murugan = Worker("w-murugan", farmId, "Murugan", Gender.MAN, gPudur.id)
-        val lakshmi = Worker("w-lakshmi", farmId, "Lakshmi", Gender.WOMAN, gPudur.id)
-        val velu = Worker("w-velu", farmId, "Velu", Gender.MAN, gPudur.id)
-        val selvi = Worker("w-selvi", farmId, "Selvi", Gender.WOMAN, gPudur.id)
-        val ponnan = Worker("w-ponnan", farmId, "Ponnan", Gender.MAN, gKovil.id, specialWagePaise = 50_000L)
-        val kannan = Worker("w-kannan", farmId, "Kannan", Gender.MAN, gKovil.id)
-        val kavitha = Worker("w-kavitha", farmId, "Kavitha", Gender.WOMAN, gKovil.id)
-        val raman = Worker("w-raman", farmId, "Raman", Gender.MAN, gPudur.id, status = WorkerStatus.NOT_COMING)
         val workers = listOf(murugan, lakshmi, velu, selvi, ponnan, kannan, kavitha, raman)
 
         val history = workers.map { WorkerGroupHistory(it.id, it.groupId, it.gender, validStart) }
+
+        // Append-only wage history: one starting row each; Kannan got a raise mid-week (₹650 -> ₹700),
+        // which Weekly Pay shows as two split wage lines.
+        val kannanRaise = week.start.plusDays(3)
+        val wageHistory = workers.map { w ->
+            val start = if (w.id == kannan.id) 65_000L else w.dailyWagePaise
+            WorkerWageHistory("wh-${w.id}-0", farmId, w.id, start, validStart)
+        } + WorkerWageHistory("wh-${kannan.id}-1", farmId, kannan.id, 70_000L, kannanRaise)
 
         val pastDaysInWeek = week.days.filter { !it.isAfter(today) }
         val attendance = mutableListOf<Attendance>()
@@ -259,8 +266,8 @@ class DemoSandbox @Inject constructor() {
             farm = farm,
             members = members,
             groups = listOf(gPudur, gKovil),
-            groupWages = groupWages,
             workers = workers,
+            workerWageHistory = wageHistory,
             workerGroupHistory = history,
             attendanceWindow = attendance,
             moneyWindow = money,

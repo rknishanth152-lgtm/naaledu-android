@@ -19,6 +19,7 @@ import com.naaledu.app.domain.model.Group
 import com.naaledu.app.domain.model.GroupColor
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MoneyEntry
+import com.naaledu.app.domain.model.PAISE_PER_RUPEE
 import com.naaledu.app.domain.model.Worker
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.domain.repository.FarmInvite
@@ -40,8 +41,6 @@ import javax.inject.Inject
 
 data class GroupListItem(
     val group: Group,
-    val menWagePaise: Long?,
-    val womenWagePaise: Long?,
     val workerCount: Int,
 )
 
@@ -60,12 +59,20 @@ data class WorkerDetailState(
     val lockedDates: Set<LocalDate>,
 )
 
+/** Add Worker wizard steps: 1=Photo, 2=Name, 3=Gender, 4=Group, 5=Daily wage. */
+const val WIZARD_STEP_COUNT = 5
+
+/** Wages are typed in whole rupees on the phone keyboard: up to ₹99,999 (5 digits). */
+const val MAX_WAGE_DIGITS = 5
+
 data class AddWorkerWizardState(
-    val step: Int = 1, // 1=Photo, 2=Name, 3=Gender, 4=Group
+    val step: Int = 1,
     val photoBytes: ByteArray? = null,
     val name: String = "",
     val gender: Gender = Gender.MAN,
     val selectedGroupId: String? = null,
+    /** Plain rupee digits, e.g. "600"; shown as ₹600 with Indian grouping. */
+    val wageDigits: String = "",
     val isBusy: Boolean = false,
     @StringRes val errorRes: Int? = null,
 )
@@ -175,7 +182,7 @@ class WorkersGroupsViewModel @Inject constructor(
             _uiState.update { it.copy(wizard = current.copy(errorRes = R.string.error_name_required)) }
             return
         }
-        if (current.step < 4) {
+        if (current.step < WIZARD_STEP_COUNT) {
             _uiState.update { it.copy(wizard = current.copy(step = current.step + 1, errorRes = null)) }
         }
     }
@@ -189,6 +196,13 @@ class WorkersGroupsViewModel @Inject constructor(
     fun wizardSelectGender(gender: Gender) {
         _uiState.update { state ->
             state.copy(wizard = state.wizard?.copy(gender = gender, errorRes = null))
+        }
+    }
+
+    fun wizardUpdateWage(typed: String) {
+        val digits = typed.filter(Char::isDigit).trimStart('0').take(MAX_WAGE_DIGITS)
+        _uiState.update { state ->
+            state.copy(wizard = state.wizard?.copy(wageDigits = digits, errorRes = null))
         }
     }
 
@@ -230,6 +244,13 @@ class WorkersGroupsViewModel @Inject constructor(
             _uiState.update { it.copy(wizard = wizard.copy(step = 2, errorRes = R.string.error_name_required)) }
             return
         }
+        val wageRupees = wizard.wageDigits.toLongOrNull() ?: 0L
+        if (wageRupees <= 0L) {
+            _uiState.update {
+                it.copy(wizard = wizard.copy(step = WIZARD_STEP_COUNT, errorRes = R.string.error_wage_required))
+            }
+            return
+        }
 
         _uiState.update { it.copy(wizard = wizard.copy(isBusy = true, errorRes = null)) }
         viewModelScope.launch {
@@ -238,6 +259,7 @@ class WorkersGroupsViewModel @Inject constructor(
                 name = wizard.name.trim(),
                 gender = wizard.gender,
                 groupId = groupId,
+                dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
                 validFrom = session.currentWeek.start,
             ).fold(
                 onSuccess = { created ->
@@ -335,15 +357,20 @@ class WorkersGroupsViewModel @Inject constructor(
         }
     }
 
-    fun setSpecialWage(workerId: String, specialRupees: Long?) {
+    /** Owner-only: new daily wage from [validFrom]; earlier weeks keep the old wage. */
+    fun setWorkerDailyWage(workerId: String, wageRupees: Long, validFrom: LocalDate) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        val paise = specialRupees?.let { it * 100L }
+        if (wageRupees <= 0L) {
+            _uiState.update { it.copy(messageRes = R.string.error_wage_required) }
+            return
+        }
         viewModelScope.launch {
-            farmRepository.setWorkerSpecialWage(
+            farmRepository.setWorkerDailyWage(
                 farmId = farmId,
                 workerId = workerId,
-                specialWagePaise = paise,
+                dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
+                validFrom = validFrom,
                 actorRole = session.currentRole,
             ).onFailure { err ->
                 val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
@@ -383,21 +410,11 @@ class WorkersGroupsViewModel @Inject constructor(
 
     // ---- Groups CRUD (Owner-only) ----
 
-    fun addGroup(
-        name: String,
-        color: GroupColor,
-        menRupees: Long,
-        womenRupees: Long,
-        validFrom: LocalDate,
-    ) {
+    fun addGroup(name: String, color: GroupColor) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         if (name.trim().isEmpty()) {
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
-            return
-        }
-        if (menRupees <= 0L || womenRupees <= 0L) {
-            _uiState.update { it.copy(messageRes = R.string.error_wage_required) }
             return
         }
         viewModelScope.launch {
@@ -405,9 +422,6 @@ class WorkersGroupsViewModel @Inject constructor(
                 farmId = farmId,
                 name = name.trim(),
                 color = color,
-                menWagePaise = menRupees * 100L,
-                womenWagePaise = womenRupees * 100L,
-                validFrom = validFrom,
                 actorRole = session.currentRole,
             ).onFailure { err ->
                 val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
@@ -416,37 +430,19 @@ class WorkersGroupsViewModel @Inject constructor(
         }
     }
 
-    fun updateGroup(
-        item: GroupListItem,
-        newName: String,
-        newColor: GroupColor,
-        newMenRupees: Long,
-        newWomenRupees: Long,
-        wageValidFrom: LocalDate,
-    ) {
+    fun updateGroup(item: GroupListItem, newName: String, newColor: GroupColor) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         if (newName.trim().isEmpty()) {
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
             return
         }
-        if (newMenRupees <= 0L || newWomenRupees <= 0L) {
-            _uiState.update { it.copy(messageRes = R.string.error_wage_required) }
-            return
-        }
-        val newMenPaise = newMenRupees * 100L
-        val newWomenPaise = newWomenRupees * 100L
-        val wageChanged = newMenPaise != item.menWagePaise || newWomenPaise != item.womenWagePaise
         viewModelScope.launch {
             farmRepository.updateGroup(
                 farmId = farmId,
                 groupId = item.group.id,
                 name = newName.trim(),
                 color = newColor,
-                newMenWagePaise = newMenPaise,
-                newWomenWagePaise = newWomenPaise,
-                wageValidFrom = wageValidFrom,
-                wageChanged = wageChanged,
                 actorRole = session.currentRole,
             ).onFailure { err ->
                 val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
@@ -552,17 +548,7 @@ class WorkersGroupsViewModel @Inject constructor(
             .map { it.toCard() }
 
         val groupItems = session.groups.map { group ->
-            val latestWage = session.groupWages
-                .filter { it.groupId == group.id && !it.validFrom.isAfter(session.today) }
-                .maxByOrNull { it.validFrom }
-                ?: session.groupWages.filter { it.groupId == group.id }.maxByOrNull { it.validFrom }
-            val count = session.workers.count { it.groupId == group.id }
-            GroupListItem(
-                group = group,
-                menWagePaise = latestWage?.menWagePaise,
-                womenWagePaise = latestWage?.womenWagePaise,
-                workerCount = count,
-            )
+            GroupListItem(group = group, workerCount = session.workers.count { it.groupId == group.id })
         }
 
         val detail = selectedWorkerDetailId?.let { id ->

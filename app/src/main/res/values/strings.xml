@@ -178,7 +178,7 @@
     <string name="pay_unmark_confirm">Un-mark paid for %1$s? Paid before: %2$s. New total: %3$s. Difference: %4$s.</string>
     <string name="pay_already_paid_by">Already paid by %1$s</string>
     <string name="pay_blocked_conflict">Fix the attendance warning before paying.</string>
-    <string name="pay_missing_wage">No wage is set for some days. Ask the owner to set the group wage.</string>
+    <string name="pay_missing_wage">No daily wage is set for some days. Ask the owner to set this worker\'s wage.</string>
     <string name="pay_summary_title">This week\'s totals</string>
     <string name="pay_summary_paid">Total paid</string>
 
@@ -211,9 +211,6 @@
     <string name="group_name_label">Group name</string>
     <string name="group_name_hint">For example, Pudur group</string>
     <string name="group_color_label">Colour</string>
-    <string name="group_men_wage">Men\'s daily wage</string>
-    <string name="group_women_wage">Women\'s daily wage</string>
-    <string name="group_wage_from_date">From which date?</string>
     <string name="group_workers_count">%1$d workers</string>
     <string name="group_delete_blocked">Move the workers to another group first.</string>
     <string name="group_color_violet">Violet</string>
@@ -234,8 +231,6 @@
     <string name="worker_step_group">Group</string>
     <string name="worker_daily_wage">Daily wage: %1$s</string>
     <string name="worker_search_hint">Search workers</string>
-    <string name="worker_special_wage">Special wage</string>
-    <string name="worker_special_tag">special</string>
     <string name="worker_stop">Stop: not coming</string>
     <string name="worker_delete_blocked">This worker has records, so they cannot be deleted. Mark them as Not coming instead.</string>
     <string name="worker_this_week">This week</string>
@@ -317,16 +312,13 @@
     <string name="pay_unmarked_toast">Un-marked paid for %1$s</string>
     <string name="reg_empty">No active workers to show.</string>
     <string name="reg_worker_col">Worker</string>
-    <string name="wg_no_groups">Add a group first with men\'s and women\'s daily wages.</string>
+    <string name="wg_no_groups">Add a group first. Groups give each worker a colour.</string>
     <string name="wg_no_workers">No workers yet. Tap Add worker below.</string>
-    <string name="worker_wizard_step">Step %1$d of 4</string>
+    <string name="worker_wizard_step">Step %1$d of 5</string>
     <string name="worker_reactivate">Mark as coming again</string>
     <string name="worker_not_coming_section">Not coming (%1$d)</string>
-    <string name="worker_special_wage_hint">Leave blank to use group wage</string>
-    <string name="worker_special_wage_clear">Use group wage</string>
     <string name="worker_edit_title">Edit worker</string>
     <string name="worker_no_money_history">No money entries yet.</string>
-    <string name="worker_group_wage_pair">Men %1$s · Women %2$s</string>
     <string name="worker_photo_selected">Photo ready (%1$d KB)</string>
     <string name="worker_photo_update">Change photo</string>
     <string name="family_synced_hours_ago">Synced %1$d hr ago</string>
@@ -335,11 +327,17 @@
     <string name="family_you_tag">You</string>
     <string name="family_copy_code">Copy code</string>
     <string name="family_code_copied">Code copied</string>
-    <string name="group_owner_only_note">Only the farm owner can add or change groups and wages.</string>
+    <string name="group_owner_only_note">Only the farm owner can add or change groups.</string>
     <string name="date_today_option">Today (%1$s)</string>
     <string name="date_week_start_option">Start of this week (%1$s)</string>
     <string name="date_tomorrow_option">Tomorrow (%1$s)</string>
     <string name="error_qr_scan_failed">Could not read QR code. Try typing the 6-digit code.</string>
     <string name="conflict_resolve_title">Check attendance</string>
     <string name="onb_demo_preview">Preview all 6 screens (Demo)</string>
+    <string name="worker_step_wage">Daily wage?</string>
+    <string name="worker_wage_hint">Cash paid for one full day. Half day is half of this.</string>
+    <string name="worker_wage_label">Daily wage in rupees</string>
+    <string name="worker_wage_change">Change daily wage</string>
+    <string name="worker_wage_change_note">Past weeks keep the old wage.</string>
+    <string name="worker_wage_owner_note">Only the farm owner can change a worker\'s wage.</string>
 </resources>

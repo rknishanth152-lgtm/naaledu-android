@@ -2,16 +2,15 @@ package com.naaledu.app.domain.engine
 
 import com.naaledu.app.domain.model.AttendanceMark
 import com.naaledu.app.domain.model.Gender
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.MoneyEntry
 import com.naaledu.app.domain.model.MoneyReason
 import com.naaledu.app.domain.model.MoneyType
 import com.naaledu.app.domain.model.WeekPeriod
 import com.naaledu.app.domain.model.Worker
-import com.naaledu.app.domain.model.WorkerGroupHistory
+import com.naaledu.app.domain.model.WorkerWageHistory
 import java.time.LocalDate
 
-/** Shared fixtures: week Sun 8 Nov 2026 – Sat 14 Nov 2026, Pudur group men ₹600 / women ₹400. */
+/** Shared fixtures: week Sun 8 Nov 2026 – Sat 14 Nov 2026. Murugan earns ₹600/day, Lakshmi ₹400/day. */
 object Fixtures {
     const val FARM = "farm-our"
     const val AMMA = "uid-amma"
@@ -31,23 +30,26 @@ object Fixtures {
     val WEEK = WeekPeriod(SUN, SAT)
     val NEXT_WEEK = WeekPeriod(SAT.plusDays(1), SAT.plusDays(7))
 
-    val pudurWage = GroupWage("gw-1", PUDUR, menWagePaise = 60_000, womenWagePaise = 40_000, validFrom = LocalDate.of(2026, 1, 1))
-    val kovilWage = GroupWage("gw-2", KOVIL, menWagePaise = 70_000, womenWagePaise = 45_000, validFrom = LocalDate.of(2026, 1, 1))
+    val JAN_1: LocalDate = LocalDate.of(2026, 1, 1)
 
     fun worker(
         id: String,
         gender: Gender = Gender.MAN,
         groupId: String = PUDUR,
-        specialWagePaise: Long? = null,
-    ) = Worker(id = id, farmId = FARM, name = id, gender = gender, groupId = groupId, specialWagePaise = specialWagePaise)
+        dailyWagePaise: Long = if (gender == Gender.MAN) 60_000L else 40_000L,
+    ) = Worker(id = id, farmId = FARM, name = id, gender = gender, groupId = groupId, dailyWagePaise = dailyWagePaise)
 
     val murugan = worker("murugan")
     val lakshmi = worker("lakshmi", gender = Gender.WOMAN)
 
-    fun calculator(
-        wages: List<GroupWage> = listOf(pudurWage, kovilWage),
-        history: List<WorkerGroupHistory> = emptyList(),
-    ) = PayCalculator(WageResolver(wages, history))
+    /** One append-only wage row; [createdMs] orders same-day edits. */
+    fun wageRow(workerId: String, rupees: Long, from: LocalDate, createdMs: Long = 1_700_000_000_000L) =
+        WorkerWageHistory(WorkerWageHistory.newId(workerId, from, createdMs), FARM, workerId, rupees * 100, from)
+
+    /** Default: the starting wage rows written when Murugan and Lakshmi were added. */
+    val startingWages = listOf(wageRow("murugan", 600, JAN_1), wageRow("lakshmi", 400, JAN_1))
+
+    fun calculator(history: List<WorkerWageHistory> = startingWages) = PayCalculator(WageResolver(history))
 
     private var seq = 0
 

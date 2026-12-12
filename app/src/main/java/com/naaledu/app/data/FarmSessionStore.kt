@@ -8,7 +8,6 @@ import com.naaledu.app.domain.engine.WeekPeriodCalculator
 import com.naaledu.app.domain.model.Attendance
 import com.naaledu.app.domain.model.Farm
 import com.naaledu.app.domain.model.Group
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MemberRole
 import com.naaledu.app.domain.model.MoneyEntry
@@ -16,6 +15,7 @@ import com.naaledu.app.domain.model.Settlement
 import com.naaledu.app.domain.model.WeekPeriod
 import com.naaledu.app.domain.model.Worker
 import com.naaledu.app.domain.model.WorkerGroupHistory
+import com.naaledu.app.domain.model.WorkerWageHistory
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.domain.repository.AttendanceRepository
 import com.naaledu.app.domain.repository.AuthRepository
@@ -52,8 +52,8 @@ data class FarmSessionState(
     val farm: Farm? = null,
     val members: List<Member> = emptyList(),
     val groups: List<Group> = emptyList(),
-    val groupWages: List<GroupWage> = emptyList(),
     val workers: List<Worker> = emptyList(),
+    val workerWageHistory: List<WorkerWageHistory> = emptyList(),
     val workerGroupHistory: List<WorkerGroupHistory> = emptyList(),
     val attendanceWindow: List<Attendance> = emptyList(),
     val moneyWindow: List<MoneyEntry> = emptyList(),
@@ -108,7 +108,7 @@ data class FarmSessionState(
         members.firstOrNull { it.uid == uid }?.displayName
             ?: if (uid == authUser?.uid) authUser.displayName else ""
 
-    fun wageResolver(): WageResolver = WageResolver(groupWages, workerGroupHistory)
+    fun wageResolver(): WageResolver = WageResolver(workerWageHistory)
 
     fun payCalculator(): PayCalculator = PayCalculator(wageResolver())
 
@@ -238,7 +238,7 @@ class FarmSessionStore @Inject constructor(
                     farm = null,
                     members = emptyList(),
                     groups = emptyList(),
-                    groupWages = emptyList(),
+                    workerWageHistory = emptyList(),
                     workers = emptyList(),
                     workerGroupHistory = emptyList(),
                     attendanceWindow = emptyList(),
@@ -261,7 +261,7 @@ class FarmSessionStore @Inject constructor(
                 farmRepository.observeFarm(farmId),
                 farmRepository.observeMembers(farmId),
                 farmRepository.observeGroups(farmId),
-                farmRepository.observeGroupWages(farmId),
+                farmRepository.observeWorkerWageHistory(farmId),
                 farmRepository.observeWorkers(farmId),
             ) { farm, members, groups, wages, workers ->
                 CoreFarmSnapshot(farm, members, groups, wages, workers)
@@ -283,7 +283,7 @@ class FarmSessionStore @Inject constructor(
                             farm = core.farm,
                             members = core.members,
                             groups = core.groups,
-                            groupWages = core.groupWages,
+                            workerWageHistory = core.wageHistory,
                             workers = core.workers,
                             workerGroupHistory = ledger.history,
                             attendanceWindow = ledger.attendance,
@@ -319,7 +319,7 @@ class FarmSessionStore @Inject constructor(
         val farm: Farm?,
         val members: List<Member>,
         val groups: List<Group>,
-        val groupWages: List<GroupWage>,
+        val wageHistory: List<WorkerWageHistory>,
         val workers: List<Worker>,
     )
 

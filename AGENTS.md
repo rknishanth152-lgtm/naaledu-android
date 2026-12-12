@@ -44,10 +44,10 @@
 ## 5. Domain Math, Product Rules & Firebase Conflict Invariants
 - **Money:** Store ALL currency as `Long` integer **paise** (`₹1 = 100L`). Retain exact half-day paise (e.g., `22550L`) during summation; round ONLY final `To pay` half-up to nearest rupee (`((p + 50) / 100) * 100`).
 - **Formula:** `ToPay = SUM(dayWagePaise) + Extras - Cuts - Advances - CarriedIn + Adjustment`. If `< 0`, `toPay = 0` and `carriedOut = -net`.
-- **Wage Precedence:** `worker.specialWagePaise` (if non-null) else latest `GroupWage` for worker's gender & active group (`WorkerGroupHistory`) where `validFrom <= date`.
+- **Per-Worker Wage:** Every worker has their own `dailyWagePaise` (set in the Add Worker wizard, `> ₹0`). Wage on a date = latest append-only `WorkerWageHistory(id, farmId, workerId, dailyWagePaise, validFrom)` for that `workerId` with `validFrom <= date` (same-day edits: later id `{workerId}_{validFrom}_{createdEpochMs}` wins), falling back to `worker.dailyWagePaise`. Editing a wage appends a row and never changes past weeks; mid-week changes split into separate wage lines. Groups hold no wage — only `id, farmId, name, colour, active` (colour rings + section grouping).
 - **Resolved Product Rules:**
   - `"Same as yesterday"` copies the **last working day** (within 14 days with `>=1` mark, skipping empty Sundays/holidays and excluding `"Not coming"` workers) and displays that date on the button.
-  - Group/wage edits, `specialWage`, deleting workers/groups, removing members, and `Un-mark Paid` are **strictly Owner-only**.
+  - Group edits, changing an existing worker's `dailyWagePaise` (new `WorkerWageHistory` row), deleting workers/groups, removing members, and `Un-mark Paid` are **strictly Owner-only**. Any member may set the starting wage when adding a worker (rules allow the first history row only in the same batch that creates the worker).
   - Extra / Cut / Advance are allowed on Absent days (zero friction for Advance; non-blocking soft yellow notice for Extra/Cut).
   - Cash-only v1: silently persist `paymentMode = "CASH"` on `Settlement` docs.
 - **Non-Destructive Attendance Sync:** Doc `farms/{farmId}/attendance/{yyyy-MM-dd}_{workerId}`. Client writes ONLY `marks.{myUid}` via `SetOptions.merge()` (`PRESENT`, `HALF`, or explicit `ABSENT` when clearing). Disagreement among marks newer than `resolution.resolvedAtEpochMs` triggers the orange Conflict Card on Home and Check-and-Save and blocks `Mark as paid` until `resolution` is saved + logged in `attendanceConflicts`.

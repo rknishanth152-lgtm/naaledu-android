@@ -48,23 +48,25 @@ rules_version = '2';
 //   - color: string (required, VIOLET|TEAL|ORCHID|BRONZE|UMBER|SLATE)
 //   - active: bool (required)
 //
-// Collection: farms/{farmId}/groupWages/{wageId} (append-only, Owner-only)
-//   - id: string (required, == wageId)
-//   - farmId: string (required, == farmId)
-//   - groupId: string (required, 1..128 chars)
-//   - menWagePaise: int (required, 1..10000000)
-//   - womenWagePaise: int (required, 1..10000000)
-//   - validFrom: string (required, YYYY-MM-DD)
-//
 // Collection: farms/{farmId}/workers/{workerId}
 //   - id: string (required, == workerId, immutable)
 //   - farmId: string (required, == farmId, immutable)
 //   - name: string (required, 1..80 chars)
 //   - gender: string (required, MAN|WOMAN)
 //   - groupId: string (required, 1..128 chars)
-//   - specialWagePaise: int|null (optional/nullable, Owner-only to set/change, 1..10000000)
+//   - dailyWagePaise: int (required, 1..10000000; any member sets it on create, Owner-only to change)
 //   - status: string (required, ACTIVE|NOT_COMING)
 //   - photoVersion: int (required, 0..100000)
+//
+// Collection: farms/{farmId}/workerWageHistory/{historyId} (append-only)
+//   Document ID: {workerId}_{validFrom}_{createdEpochMs}
+//   - id: string (required, == historyId)
+//   - farmId: string (required, == farmId)
+//   - workerId: string (required, 1..128 chars)
+//   - dailyWagePaise: int (required, 1..10000000)
+//   - validFrom: string (required, YYYY-MM-DD)
+//   Any member may write the FIRST row in the same batch that creates the worker;
+//   every later row (a wage edit) is Owner-only.
 //
 // Collection: farms/{farmId}/workerGroupHistory/{historyId} (append-only)
 //   - farmId: string (required, == farmId)
@@ -284,30 +286,39 @@ service cloud.firestore {
         d.active is bool;
     }
 
-    function isValidGroupWage(farmId, wageId) {
-      let d = request.resource.data;
-      return hasOnlyAllowedFields(['id', 'farmId', 'groupId', 'menWagePaise', 'womenWagePaise', 'validFrom']) &&
-        hasRequiredFields(['id', 'farmId', 'groupId', 'menWagePaise', 'womenWagePaise', 'validFrom']) &&
-        d.id == wageId &&
-        d.farmId == farmId &&
-        isNonEmptyString(d.groupId, 128) &&
-        d.menWagePaise is int && d.menWagePaise > 0 && d.menWagePaise <= 10000000 &&
-        d.womenWagePaise is int && d.womenWagePaise > 0 && d.womenWagePaise <= 10000000 &&
-        isIsoDate(d.validFrom);
-    }
-
     function isValidWorker(farmId, workerId) {
       let d = request.resource.data;
-      return hasOnlyAllowedFields(['id', 'farmId', 'name', 'gender', 'groupId', 'specialWagePaise', 'status', 'photoVersion']) &&
-        hasRequiredFields(['id', 'farmId', 'name', 'gender', 'groupId', 'status', 'photoVersion']) &&
+      return hasOnlyAllowedFields(['id', 'farmId', 'name', 'gender', 'groupId', 'dailyWagePaise', 'status', 'photoVersion']) &&
+        hasRequiredFields(['id', 'farmId', 'name', 'gender', 'groupId', 'dailyWagePaise', 'status', 'photoVersion']) &&
         d.id == workerId &&
         d.farmId == farmId &&
         isNonEmptyString(d.name, 80) &&
         d.gender in ['MAN', 'WOMAN'] &&
         isNonEmptyString(d.groupId, 128) &&
-        (!('specialWagePaise' in d) || d.specialWagePaise == null || (d.specialWagePaise is int && d.specialWagePaise > 0 && d.specialWagePaise <= 10000000)) &&
+        d.dailyWagePaise is int && d.dailyWagePaise > 0 && d.dailyWagePaise <= 10000000 &&
         d.status in ['ACTIVE', 'NOT_COMING'] &&
         d.photoVersion is int && d.photoVersion >= 0 && d.photoVersion <= 100000;
+    }
+
+    function isValidWorkerWageHistory(farmId, historyId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'farmId', 'workerId', 'dailyWagePaise', 'validFrom']) &&
+        hasRequiredFields(['id', 'farmId', 'workerId', 'dailyWagePaise', 'validFrom']) &&
+        d.id == historyId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.workerId, 128) &&
+        d.dailyWagePaise is int && d.dailyWagePaise > 0 && d.dailyWagePaise <= 10000000 &&
+        isIsoDate(d.validFrom) &&
+        historyId.matches('^' + d.workerId + '_' + d.validFrom + '_[0-9]{13}$');
+    }
+
+    // True only inside the batch that creates the worker: the worker did not exist before
+    // this write, exists after it, and the history row carries the same starting wage.
+    function isInitialWageForNewWorker(farmId, workerId, wagePaise) {
+      let workerRef = /databases/$(database)/documents/farms/$(farmId)/workers/$(workerId);
+      return !exists(workerRef) &&
+        existsAfter(workerRef) &&
+        getAfter(workerRef).data.dailyWagePaise == wagePaise;
     }
 
     function isValidWorkerGroupHistory(farmId) {
@@ -518,30 +529,33 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Group Wages (append-only, Owner-only)
-      match /groupWages/{wageId} {
-        allow read: if isFarmMember(farmId);
-        allow create: if isFarmOwner(farmId) && isValidGroupWage(farmId, wageId);
-        allow update, delete: if false;
-      }
-
-      // Workers (specialWagePaise and delete strictly Owner-only)
+      // Workers (any member creates with a starting dailyWagePaise; changing it and delete are Owner-only)
       match /workers/{workerId} {
         allow read: if isFarmMember(farmId);
 
-        allow create: if isFarmMember(farmId) &&
-          isValidWorker(farmId, workerId) &&
-          (!('specialWagePaise' in request.resource.data) || request.resource.data.specialWagePaise == null || isFarmOwner(farmId));
+        allow create: if isFarmMember(farmId) && isValidWorker(farmId, workerId);
 
         allow update: if isFarmMember(farmId) &&
           isValidWorker(farmId, workerId) &&
           areImmutableFieldsUnchanged(['id', 'farmId']) &&
           (
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['specialWagePaise']) ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dailyWagePaise']) ||
             isFarmOwner(farmId)
           );
 
         allow delete: if isFarmOwner(farmId);
+      }
+
+      // Worker Wage History (append-only; first row with the new worker by any member, later rows Owner-only)
+      match /workerWageHistory/{historyId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmMember(farmId) &&
+          isValidWorkerWageHistory(farmId, historyId) &&
+          (
+            isFarmOwner(farmId) ||
+            isInitialWageForNewWorker(farmId, request.resource.data.workerId, request.resource.data.dailyWagePaise)
+          );
+        allow update, delete: if false;
       }
 
       // Worker Group History (append-only)

@@ -5,8 +5,7 @@ import com.naaledu.app.domain.model.MemberRole
 /** Actions that are strictly Owner-only (CLAUDE.md §5). Everything else is open to any member. */
 enum class OwnerOnlyAction {
     EDIT_GROUP,
-    EDIT_WAGE,
-    SET_SPECIAL_WAGE,
+    EDIT_WORKER_WAGE,
     DELETE_WORKER,
     DELETE_GROUP,
     REMOVE_MEMBER,

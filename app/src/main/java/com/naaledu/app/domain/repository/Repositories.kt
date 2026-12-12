@@ -10,7 +10,6 @@ import com.naaledu.app.domain.model.Farm
 import com.naaledu.app.domain.model.Gender
 import com.naaledu.app.domain.model.Group
 import com.naaledu.app.domain.model.GroupColor
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MemberRole
 import com.naaledu.app.domain.model.MoneyEntry
@@ -18,6 +17,7 @@ import com.naaledu.app.domain.model.Settlement
 import com.naaledu.app.domain.model.Worker
 import com.naaledu.app.domain.model.WorkerGroupHistory
 import com.naaledu.app.domain.model.WorkerStatus
+import com.naaledu.app.domain.model.WorkerWageHistory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -73,9 +73,9 @@ interface FarmRepository {
     fun observeFarm(farmId: String): Flow<Farm?>
     fun observeMembers(farmId: String): Flow<List<Member>>
     fun observeGroups(farmId: String): Flow<List<Group>>
-    fun observeGroupWages(farmId: String): Flow<List<GroupWage>>
     fun observeWorkers(farmId: String): Flow<List<Worker>>
     fun observeWorkerGroupHistory(farmId: String): Flow<List<WorkerGroupHistory>>
+    fun observeWorkerWageHistory(farmId: String): Flow<List<WorkerWageHistory>>
 
     suspend fun createFarm(farmName: String, ownerDisplayName: String, ownerUid: String): Result<Farm>
     suspend fun createInvite(farmId: String, farmName: String, createdByUid: String): Result<FarmInvite>
@@ -88,9 +88,6 @@ interface FarmRepository {
         farmId: String,
         name: String,
         color: GroupColor,
-        menWagePaise: Long,
-        womenWagePaise: Long,
-        validFrom: LocalDate,
         actorRole: MemberRole,
     ): Result<Group>
 
@@ -99,10 +96,6 @@ interface FarmRepository {
         groupId: String,
         name: String,
         color: GroupColor,
-        newMenWagePaise: Long,
-        newWomenWagePaise: Long,
-        wageValidFrom: LocalDate,
-        wageChanged: Boolean,
         actorRole: MemberRole,
     ): Result<Unit>
 
@@ -118,6 +111,7 @@ interface FarmRepository {
         name: String,
         gender: Gender,
         groupId: String,
+        dailyWagePaise: Long,
         validFrom: LocalDate,
     ): Result<Worker>
 
@@ -130,10 +124,12 @@ interface FarmRepository {
         changeValidFrom: LocalDate,
     ): Result<Unit>
 
-    suspend fun setWorkerSpecialWage(
+    /** Owner-only. Appends a WorkerWageHistory row from [validFrom]; never edits past rows. */
+    suspend fun setWorkerDailyWage(
         farmId: String,
         workerId: String,
-        specialWagePaise: Long?,
+        dailyWagePaise: Long,
+        validFrom: LocalDate,
         actorRole: MemberRole,
     ): Result<Unit>
 

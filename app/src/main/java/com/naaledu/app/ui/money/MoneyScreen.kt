@@ -1,20 +1,17 @@
 package com.naaledu.app.ui.money
 
 import androidx.compose.foundation.text.BasicTextField
+import com.naaledu.app.ui.common.IndianGroupingTransformation
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -752,34 +749,4 @@ private fun AmountInputField(
             }
         },
     )
-}
-
-/** Displays plain digits as "₹" + Indian grouping (₹1,20,000) and maps the caret correctly. */
-private object IndianGroupingTransformation : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val raw = text.text
-        if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
-        val out = StringBuilder("₹")
-        val origToOut = IntArray(raw.length + 1)
-        raw.forEachIndexed { i, c ->
-            val fromEnd = raw.length - i
-            if (i > 0 && (fromEnd == 3 || (fromEnd > 3 && (fromEnd - 3) % 2 == 0))) out.append(',')
-            origToOut[i] = out.length
-            out.append(c)
-        }
-        origToOut[raw.length] = out.length
-        val outToOrig = IntArray(out.length + 1)
-        var o = 0
-        for (j in 0..out.length) {
-            while (o < raw.length && origToOut[o] < j) o++
-            outToOrig[j] = o
-        }
-        return TransformedText(
-            AnnotatedString(out.toString()),
-            object : OffsetMapping {
-                override fun originalToTransformed(offset: Int): Int = origToOut[offset.coerceIn(0, raw.length)]
-                override fun transformedToOriginal(offset: Int): Int = outToOrig[offset.coerceIn(0, out.length)]
-            },
-        )
-    }
 }

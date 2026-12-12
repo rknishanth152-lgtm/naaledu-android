@@ -107,6 +107,7 @@ import com.naaledu.app.domain.model.MoneyEntry
 import com.naaledu.app.domain.model.MoneyType
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.ui.common.EffectiveDateChoiceRow
+import com.naaledu.app.ui.common.RupeeWageField
 import com.naaledu.app.ui.common.GroupColorDot
 import com.naaledu.app.ui.common.LanguagePill
 import com.naaledu.app.ui.common.NaaleduTopBar
@@ -185,7 +186,7 @@ fun WorkersGroupsScreen(
         )
     }
 
-    // Sub-view 1: 4-step Add Worker Wizard
+    // Sub-view 1: 5-step Add Worker Wizard (Photo, Name, Gender, Group, Daily wage)
     uiState.wizard?.let { wizard ->
         AddWorkerWizardView(
             wizard = wizard,
@@ -209,6 +210,7 @@ fun WorkersGroupsScreen(
                 haptics.segmentTick()
                 viewModel.wizardSelectGroup(it)
             },
+            onWageChange = viewModel::wizardUpdateWage,
             onSave = {
                 haptics.confirm()
                 viewModel.wizardSaveWorker()
@@ -240,9 +242,9 @@ fun WorkersGroupsScreen(
                 haptics.confirm()
                 viewModel.updateWorkerDetails(detail.item.worker, name, gender, groupId, fromDate)
             },
-            onSetSpecialWage = { rupees ->
+            onChangeWage = { rupees, fromDate ->
                 haptics.confirm()
-                viewModel.setSpecialWage(detail.item.worker.id, rupees)
+                viewModel.setWorkerDailyWage(detail.item.worker.id, rupees, fromDate)
             },
             onToggleStatus = {
                 haptics.confirm()
@@ -429,13 +431,10 @@ fun WorkersGroupsScreen(
     if (showAddGroupDialog) {
         GroupEditorDialog(
             existing = null,
-            today = uiState.today,
-            weekStart = uiState.weekStart,
-            language = language,
             onDismiss = { showAddGroupDialog = false },
-            onSave = { name, color, men, women, fromDate ->
+            onSave = { name, color ->
                 haptics.confirm()
-                viewModel.addGroup(name, color, men, women, fromDate)
+                viewModel.addGroup(name, color)
                 showAddGroupDialog = false
             },
         )
@@ -445,13 +444,10 @@ fun WorkersGroupsScreen(
     editGroupTarget?.let { target ->
         GroupEditorDialog(
             existing = target,
-            today = uiState.today,
-            weekStart = uiState.weekStart,
-            language = language,
             onDismiss = { editGroupTarget = null },
-            onSave = { name, color, men, women, fromDate ->
+            onSave = { name, color ->
                 haptics.confirm()
-                viewModel.updateGroup(target, name, color, men, women, fromDate)
+                viewModel.updateGroup(target, name, color)
                 editGroupTarget = null
             },
         )
@@ -777,13 +773,9 @@ private fun WorkerGridCard(
         )
         item.currentDailyWagePaise?.let { wage ->
             Text(
-                text = if (item.worker.specialWagePaise != null) {
-                    "${RupeeFormatter.format(wage)} · ${stringResource(R.string.worker_special_tag)}"
-                } else {
-                    RupeeFormatter.format(wage)
-                },
+                text = RupeeFormatter.format(wage),
                 style = NaaleduTheme.type.numericLabel,
-                color = if (item.worker.specialWagePaise != null) NaaleduColors.AdvanceInk else NaaleduColors.InkSecondary,
+                color = NaaleduColors.InkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -887,15 +879,6 @@ private fun GroupsTabContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = NaaleduColors.InkPrimary,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.worker_group_wage_pair,
-                                    item.menWagePaise?.let(RupeeFormatter::format) ?: "—",
-                                    item.womenWagePaise?.let(RupeeFormatter::format) ?: "—",
-                                ),
-                                style = NaaleduTheme.type.numericLabel,
-                                color = NaaleduColors.InkSecondary,
                             )
                             Text(
                                 text = stringResource(R.string.group_workers_count, item.workerCount),
@@ -1066,6 +1049,7 @@ private fun AddWorkerWizardView(
     onNameChange: (String) -> Unit,
     onSelectGender: (Gender) -> Unit,
     onSelectGroup: (String) -> Unit,
+    onWageChange: (String) -> Unit,
     onSave: () -> Unit,
 ) {
     Scaffold(
@@ -1089,7 +1073,7 @@ private fun AddWorkerWizardView(
                         .navigationBarsPadding()
                         .padding(16.dp),
                 ) {
-                    if (wizard.step < 4) {
+                    if (wizard.step < WIZARD_STEP_COUNT) {
                         PrimaryBottomButton(
                             text = if (wizard.step == 1 && wizard.photoBytes == null) {
                                 stringResource(R.string.worker_photo_skip)
@@ -1103,7 +1087,7 @@ private fun AddWorkerWizardView(
                         PrimaryBottomButton(
                             text = stringResource(R.string.common_save),
                             icon = NaaleduIcons.Check,
-                            enabled = !wizard.isBusy && wizard.selectedGroupId != null,
+                            enabled = !wizard.isBusy && wizard.selectedGroupId != null && wizard.wageDigits.isNotEmpty(),
                             onClick = onSave,
                         )
                     }
@@ -1121,12 +1105,12 @@ private fun AddWorkerWizardView(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 4-step progress rail (visible, non-interactive)
+            // 5-step progress rail (visible, non-interactive)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                (1..4).forEach { step ->
+                (1..WIZARD_STEP_COUNT).forEach { step ->
                     Box(
                         Modifier
                             .weight(1f)
@@ -1239,7 +1223,7 @@ private fun AddWorkerWizardView(
                         )
                     }
                 }
-                else -> {
+                4 -> {
                     Text(
                         text = stringResource(R.string.worker_step_group),
                         style = MaterialTheme.typography.headlineMedium,
@@ -1248,11 +1232,6 @@ private fun AddWorkerWizardView(
                     )
                     groups.forEach { groupItem ->
                         val selected = wizard.selectedGroupId == groupItem.group.id
-                        val dailyWage = if (wizard.gender == Gender.MAN) {
-                            groupItem.menWagePaise
-                        } else {
-                            groupItem.womenWagePaise
-                        }
                         Surface(
                             onClick = { onSelectGroup(groupItem.group.id) },
                             modifier = Modifier
@@ -1277,13 +1256,11 @@ private fun AddWorkerWizardView(
                                         style = MaterialTheme.typography.titleMedium,
                                         color = NaaleduColors.InkPrimary,
                                     )
-                                    dailyWage?.let { w ->
-                                        Text(
-                                            text = stringResource(R.string.worker_daily_wage, RupeeFormatter.format(w)),
-                                            style = NaaleduTheme.type.numericLabel,
-                                            color = NaaleduColors.PresentInk,
-                                        )
-                                    }
+                                    Text(
+                                        text = stringResource(R.string.group_workers_count, groupItem.workerCount),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NaaleduColors.InkMuted,
+                                    )
                                 }
                                 if (selected) {
                                     Icon(
@@ -1295,6 +1272,25 @@ private fun AddWorkerWizardView(
                             }
                         }
                     }
+                }
+                else -> {
+                    Text(
+                        text = stringResource(R.string.worker_step_wage),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = NaaleduColors.InkPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.worker_wage_hint),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = NaaleduColors.InkSecondary,
+                    )
+                    RupeeWageField(
+                        digits = wizard.wageDigits,
+                        onDigitsChange = onWageChange,
+                        contentDescription = stringResource(R.string.worker_wage_label),
+                        autoFocus = true,
+                    )
                 }
             }
 
@@ -1358,12 +1354,12 @@ private fun WorkerDetailView(
     onTakePhoto: () -> Unit,
     onPickGallery: () -> Unit,
     onUpdateWorker: (String, Gender, String, LocalDate) -> Unit,
-    onSetSpecialWage: (Long?) -> Unit,
+    onChangeWage: (Long, LocalDate) -> Unit,
     onToggleStatus: () -> Unit,
     onDeleteMoneyEntry: (MoneyEntry) -> Unit,
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
-    var showSpecialWageDialog by remember { mutableStateOf(false) }
+    var showWageDialog by remember { mutableStateOf(false) }
     var showPhotoDialog by remember { mutableStateOf(false) }
 
     val worker = detail.item.worker
@@ -1431,13 +1427,8 @@ private fun WorkerDetailView(
                                 )
                                 detail.item.currentDailyWagePaise?.let { wage ->
                                     Text(
-                                        text = stringResource(R.string.worker_daily_wage, RupeeFormatter.format(wage)) +
-                                            if (worker.specialWagePaise != null) {
-                                                " (${stringResource(R.string.worker_special_tag)})"
-                                            } else {
-                                                ""
-                                            },
-                                        style = NaaleduTheme.type.numericLabel,
+                                        text = stringResource(R.string.worker_daily_wage, RupeeFormatter.format(wage)),
+                                        style = NaaleduTheme.type.amount,
                                         color = NaaleduColors.PresentInk,
                                     )
                                 }
@@ -1484,15 +1475,23 @@ private fun WorkerDetailView(
 
                         if (isOwner) {
                             OutlinedButton(
-                                onClick = { showSpecialWageDialog = true },
+                                onClick = { showWageDialog = true },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = MinTouchTarget),
                                 border = BorderStroke(1.dp, NaaleduColors.AdvanceInk),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.AdvanceInk),
                             ) {
-                                Text(stringResource(R.string.worker_special_wage))
+                                Icon(NaaleduIcons.Rupee, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.worker_wage_change))
                             }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.worker_wage_owner_note),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NaaleduColors.InkMuted,
+                            )
                         }
 
                         OutlinedButton(
@@ -1793,51 +1792,59 @@ private fun WorkerDetailView(
         )
     }
 
-    if (showSpecialWageDialog) {
+    if (showWageDialog) {
         var digits by remember(worker.id) {
-            mutableStateOf(worker.specialWagePaise?.let { (it / 100L).toString() }.orEmpty())
+            mutableStateOf(detail.item.currentDailyWagePaise?.let { (it / 100L).toString() }.orEmpty())
         }
+        var fromDate by remember(worker.id) { mutableStateOf(today) }
         AlertDialog(
-            onDismissRequest = { showSpecialWageDialog = false },
+            onDismissRequest = { showWageDialog = false },
             containerColor = NaaleduColors.CardSurface,
-            title = { Text(stringResource(R.string.worker_special_wage)) },
+            title = { Text(stringResource(R.string.worker_wage_change)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = digits,
-                        onValueChange = { digits = it.filter { ch -> ch.isDigit() }.take(5) },
-                        placeholder = { Text(stringResource(R.string.worker_special_wage_hint)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    RupeeWageField(
+                        digits = digits,
+                        onDigitsChange = { typed ->
+                            digits = typed.filter(Char::isDigit).trimStart('0').take(MAX_WAGE_DIGITS)
+                        },
+                        contentDescription = stringResource(R.string.worker_wage_label),
                     )
-                    if (worker.specialWagePaise != null) {
-                        OutlinedButton(
-                            onClick = {
-                                onSetSpecialWage(null)
-                                showSpecialWageDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.worker_special_wage_clear))
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.worker_change_from_date),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    EffectiveDateChoiceRow(
+                        selectedDate = fromDate,
+                        today = today,
+                        weekStart = weekStart,
+                        language = language,
+                        onSelectDate = { fromDate = it },
+                    )
+                    Text(
+                        text = stringResource(R.string.worker_wage_change_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NaaleduColors.InkMuted,
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val rupees = digits.toLongOrNull()?.takeIf { it > 0L }
-                        onSetSpecialWage(rupees)
-                        showSpecialWageDialog = false
+                        onChangeWage(digits.toLongOrNull() ?: 0L, fromDate)
+                        showWageDialog = false
                     },
+                    enabled = (digits.toLongOrNull() ?: 0L) > 0L,
                     colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.PresentInk),
                 ) {
                     Text(stringResource(R.string.common_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSpecialWageDialog = false }) {
+                TextButton(onClick = { showWageDialog = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },
@@ -1848,26 +1855,11 @@ private fun WorkerDetailView(
 @Composable
 private fun GroupEditorDialog(
     existing: GroupListItem?,
-    today: LocalDate,
-    weekStart: LocalDate,
-    language: AppLanguage,
     onDismiss: () -> Unit,
-    onSave: (String, GroupColor, Long, Long, LocalDate) -> Unit,
+    onSave: (String, GroupColor) -> Unit,
 ) {
     var name by remember(existing?.group?.id) { mutableStateOf(existing?.group?.name.orEmpty()) }
     var color by remember(existing?.group?.id) { mutableStateOf(existing?.group?.color ?: GroupColor.VIOLET) }
-    var menDigits by remember(existing?.group?.id) {
-        mutableStateOf(existing?.menWagePaise?.let { (it / 100L).toString() }.orEmpty())
-    }
-    var womenDigits by remember(existing?.group?.id) {
-        mutableStateOf(existing?.womenWagePaise?.let { (it / 100L).toString() }.orEmpty())
-    }
-    var fromDate by remember(existing?.group?.id) { mutableStateOf(if (existing == null) weekStart else today) }
-
-    val wageChanged = existing != null && (
-        menDigits.toLongOrNull()?.times(100L) != existing.menWagePaise ||
-            womenDigits.toLongOrNull()?.times(100L) != existing.womenWagePaise
-        )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1937,44 +1929,18 @@ private fun GroupEditorDialog(
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = menDigits,
-                    onValueChange = { menDigits = it.filter(Char::isDigit).take(5) },
-                    label = { Text(stringResource(R.string.group_men_wage)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = womenDigits,
-                    onValueChange = { womenDigits = it.filter(Char::isDigit).take(5) },
-                    label = { Text(stringResource(R.string.group_women_wage)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (existing == null || wageChanged) {
+                if (existing != null) {
                     Text(
-                        text = stringResource(R.string.group_wage_from_date),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    EffectiveDateChoiceRow(
-                        selectedDate = fromDate,
-                        today = today,
-                        weekStart = weekStart,
-                        language = language,
-                        onSelectDate = { fromDate = it },
+                        text = stringResource(R.string.group_workers_count, existing.workerCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NaaleduColors.InkMuted,
                     )
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    val men = menDigits.toLongOrNull() ?: 0L
-                    val women = womenDigits.toLongOrNull() ?: 0L
-                    onSave(name, color, men, women, fromDate)
-                },
+                onClick = { onSave(name, color) },
                 colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.PresentInk),
             ) {
                 Text(stringResource(R.string.common_save))

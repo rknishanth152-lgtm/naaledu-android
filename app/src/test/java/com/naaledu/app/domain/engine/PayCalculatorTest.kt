@@ -3,12 +3,13 @@ package com.naaledu.app.domain.engine
 import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.core.i18n.RupeeFormatter
 import com.naaledu.app.domain.engine.Fixtures.FRI
+import com.naaledu.app.domain.engine.Fixtures.JAN_1
 import com.naaledu.app.domain.engine.Fixtures.KOVIL
 import com.naaledu.app.domain.engine.Fixtures.MON
 import com.naaledu.app.domain.engine.Fixtures.NEXT_WEEK
-import com.naaledu.app.domain.engine.Fixtures.PUDUR
 import com.naaledu.app.domain.engine.Fixtures.SAT
 import com.naaledu.app.domain.engine.Fixtures.SUN
+import com.naaledu.app.domain.engine.Fixtures.startingWages
 import com.naaledu.app.domain.engine.Fixtures.THU
 import com.naaledu.app.domain.engine.Fixtures.TUE
 import com.naaledu.app.domain.engine.Fixtures.WED
@@ -18,20 +19,17 @@ import com.naaledu.app.domain.engine.Fixtures.marks
 import com.naaledu.app.domain.engine.Fixtures.money
 import com.naaledu.app.domain.engine.Fixtures.murugan
 import com.naaledu.app.domain.engine.Fixtures.muruganInput
+import com.naaledu.app.domain.engine.Fixtures.wageRow
 import com.naaledu.app.domain.engine.Fixtures.worker
 import com.naaledu.app.domain.model.AttendanceMark.HALF
 import com.naaledu.app.domain.model.AttendanceMark.PRESENT
-import com.naaledu.app.domain.model.Gender
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.MemberRole
 import com.naaledu.app.domain.model.MoneyType
-import com.naaledu.app.domain.model.WorkerGroupHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 class PayCalculatorTest {
 
@@ -68,12 +66,11 @@ class PayCalculatorTest {
 
     // ---------------------------------------------------------------- TC-01
     @Test
-    fun `TC-01 mid-week wage change splits into two wage lines`() {
-        val raise = GroupWage("gw-raise", PUDUR, menWagePaise = 65_000, womenWagePaise = 45_000, validFrom = WED)
-        val calc = calculator(wages = listOf(Fixtures.pudurWage, raise))
+    fun `TC-01 mid-week worker wage change splits into two wage lines`() {
+        val calc = calculator(history = startingWages + wageRow("murugan", 650, WED))
         val b = calc.calculate(
             PayInput(
-                worker = murugan,
+                worker = murugan.copy(dailyWagePaise = 65_000),
                 week = WEEK,
                 dayMarks = marks(SUN to PRESENT, MON to PRESENT, TUE to PRESENT, WED to PRESENT, THU to PRESENT),
                 moneyEntries = emptyList(),
@@ -85,12 +82,23 @@ class PayCalculatorTest {
     }
 
     @Test
-    fun `TC-01 mid-week group transfer uses the group valid on each date`() {
-        val history = listOf(
-            WorkerGroupHistory("murugan", PUDUR, Gender.MAN, LocalDate.of(2026, 1, 1)),
-            WorkerGroupHistory("murugan", KOVIL, Gender.MAN, THU),
+    fun `TC-01 editing a wage from next week never changes this week`() {
+        val raisedNextWeek = startingWages + wageRow("murugan", 700, NEXT_WEEK.start)
+        val b = calculator(history = raisedNextWeek).calculate(
+            PayInput(
+                worker = murugan.copy(dailyWagePaise = 70_000), // current wage is already the new one
+                week = WEEK,
+                dayMarks = marks(MON to PRESENT, TUE to PRESENT, WED to HALF),
+                moneyEntries = emptyList(),
+            ),
         )
-        val b = calculator(history = history).calculate(
+        assertEquals(listOf(WageLine(60_000, 2, 1)), b.wageLines)
+        assertEquals(150_000L, b.wagesPaise)
+    }
+
+    @Test
+    fun `TC-01 changing group does not change the worker's own wage`() {
+        val b = calculator().calculate(
             PayInput(
                 worker = murugan.copy(groupId = KOVIL),
                 week = WEEK,
@@ -98,36 +106,49 @@ class PayCalculatorTest {
                 moneyEntries = emptyList(),
             ),
         )
-        assertEquals(listOf(WageLine(60_000, 2, 1), WageLine(70_000, 2, 0)), b.wageLines)
-        assertEquals(120_000L + 30_000L + 140_000L, b.wagesPaise)
+        assertEquals(listOf(WageLine(60_000, 4, 1)), b.wageLines)
+        assertEquals(270_000L, b.wagesPaise)
     }
 
     @Test
     fun `TC-01 wage valid_from in the future is not applied early and missing wage is reported`() {
-        val lateStart = GroupWage("gw-late", "grp-new", 50_000, 40_000, validFrom = WED)
-        val newcomer = worker("selvi", groupId = "grp-new")
-        val b = calculator(wages = listOf(lateStart)).calculate(
+        // A worker doc with no wage yet (0) whose first wage row starts on Wednesday.
+        val newcomer = worker("selvi", groupId = "grp-new", dailyWagePaise = 0L)
+        val b = calculator(history = listOf(wageRow("selvi", 500, WED))).calculate(
             PayInput(newcomer, WEEK, marks(TUE to PRESENT, WED to PRESENT), emptyList()),
         )
         assertEquals(listOf(TUE), b.missingWageDates)
         assertEquals(50_000L, b.wagesPaise)
     }
 
+    @Test
+    fun `TC-01 two wage edits on the same day - the later edit wins`() {
+        val history = startingWages +
+            wageRow("murugan", 650, WED, createdMs = 1_731_000_000_000L) +
+            wageRow("murugan", 620, WED, createdMs = 1_731_000_500_000L)
+        val b = calculator(history = history).calculate(
+            PayInput(murugan.copy(dailyWagePaise = 62_000), WEEK, marks(WED to PRESENT, THU to PRESENT), emptyList()),
+        )
+        assertEquals(listOf(WageLine(62_000, 2, 0)), b.wageLines)
+    }
+
     // ---------------------------------------------------------------- TC-02
     @Test
-    fun `TC-02 special wage overrides group wage and group history`() {
-        val elder = worker("ponnan", specialWagePaise = 50_000)
-        val history = listOf(WorkerGroupHistory("ponnan", KOVIL, Gender.MAN, MON))
-        val b = calculator(history = history).calculate(
-            PayInput(elder, WEEK, marks(MON to PRESENT, TUE to PRESENT, WED to PRESENT, THU to HALF), emptyList()),
-        )
-        assertEquals(listOf(WageLine(50_000, 3, 1)), b.wageLines)
-        assertEquals(175_000L, b.toPayPaise)
+    fun `TC-02 each worker's own wage applies, even within one group`() {
+        val ponnan = worker("ponnan", groupId = KOVIL, dailyWagePaise = 50_000)
+        val kannan = worker("kannan", groupId = KOVIL, dailyWagePaise = 70_000)
+        val week = marks(MON to PRESENT, TUE to PRESENT, WED to PRESENT, THU to HALF)
+        val calc = calculator(history = listOf(wageRow("ponnan", 500, JAN_1), wageRow("kannan", 700, JAN_1)))
+        val p = calc.calculate(PayInput(ponnan, WEEK, week, emptyList()))
+        val k = calc.calculate(PayInput(kannan, WEEK, week, emptyList()))
+        assertEquals(listOf(WageLine(50_000, 3, 1)), p.wageLines)
+        assertEquals(175_000L, p.toPayPaise)
+        assertEquals(245_000L, k.toPayPaise)
     }
 
     @Test
-    fun `TC-02 without special wage the group gender wage applies`() {
-        val b = calculator().calculate(
+    fun `TC-02 with no wage history the worker's dailyWagePaise applies`() {
+        val b = calculator(history = emptyList()).calculate(
             PayInput(Fixtures.lakshmi, WEEK, marks(MON to PRESENT, TUE to PRESENT), emptyList()),
         )
         assertEquals(80_000L, b.toPayPaise)
@@ -136,9 +157,8 @@ class PayCalculatorTest {
     // ---------------------------------------------------------------- TC-03
     @Test
     fun `TC-03 two odd half days keep exact paise 2 x 225_50 = 451`() {
-        val odd = GroupWage("gw-odd", "grp-odd", menWagePaise = 45_100, womenWagePaise = 45_100, validFrom = LocalDate.of(2026, 1, 1))
-        val w = worker("velu", groupId = "grp-odd")
-        val b = calculator(wages = listOf(odd)).calculate(PayInput(w, WEEK, marks(MON to HALF, TUE to HALF), emptyList()))
+        val w = worker("velu", dailyWagePaise = 45_100)
+        val b = calculator(history = listOf(wageRow("velu", 451, JAN_1))).calculate(PayInput(w, WEEK, marks(MON to HALF, TUE to HALF), emptyList()))
         assertEquals(22_550L, b.wageLines.single().halfDayWagePaise)
         assertEquals(45_100L, b.wagesPaise)
         assertEquals(45_100L, b.toPayPaise)
@@ -147,9 +167,8 @@ class PayCalculatorTest {
 
     @Test
     fun `TC-03 three odd half days retain 676_50 and round only the final to 677`() {
-        val odd = GroupWage("gw-odd", "grp-odd", menWagePaise = 45_100, womenWagePaise = 45_100, validFrom = LocalDate.of(2026, 1, 1))
-        val w = worker("velu", groupId = "grp-odd")
-        val b = calculator(wages = listOf(odd)).calculate(
+        val w = worker("velu", dailyWagePaise = 45_100)
+        val b = calculator(history = listOf(wageRow("velu", 451, JAN_1))).calculate(
             PayInput(w, WEEK, marks(MON to HALF, TUE to HALF, WED to HALF), emptyList()),
         )
         assertEquals(67_650L, b.wagesPaise)
@@ -256,9 +275,8 @@ class PayCalculatorTest {
 
     @Test
     fun `TC-07 rounding down an odd half-rupee total`() {
-        val odd = GroupWage("gw-odd", "grp-odd", 45_100, 45_100, LocalDate.of(2026, 1, 1))
-        val calc = calculator(wages = listOf(odd))
-        val input = PayInput(worker("velu", groupId = "grp-odd"), WEEK, marks(MON to HALF, TUE to HALF, WED to HALF), emptyList())
+        val calc = calculator(history = listOf(wageRow("velu", 451, JAN_1)))
+        val input = PayInput(worker("velu", dailyWagePaise = 45_100), WEEK, marks(MON to HALF, TUE to HALF, WED to HALF), emptyList())
         val base = calc.calculate(input)
         val adj = PayCalculator.adjustmentForFinalAmount(base, 67_000)
         assertEquals(-650L, adj)

@@ -9,7 +9,6 @@ import com.naaledu.app.domain.model.Farm
 import com.naaledu.app.domain.model.Gender
 import com.naaledu.app.domain.model.Group
 import com.naaledu.app.domain.model.GroupColor
-import com.naaledu.app.domain.model.GroupWage
 import com.naaledu.app.domain.model.Member
 import com.naaledu.app.domain.model.MemberMark
 import com.naaledu.app.domain.model.MemberRole
@@ -21,6 +20,7 @@ import com.naaledu.app.domain.model.Settlement
 import com.naaledu.app.domain.model.SettlementStatus
 import com.naaledu.app.domain.model.Worker
 import com.naaledu.app.domain.model.WorkerGroupHistory
+import com.naaledu.app.domain.model.WorkerWageHistory
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.domain.repository.FarmInvite
 import com.naaledu.app.domain.repository.FarmMembership
@@ -151,26 +151,25 @@ internal object FirestoreMappers {
         "active" to group.active,
     )
 
-    fun toGroupWage(doc: DocumentSnapshot): GroupWage? {
+    fun toWorkerWageHistory(doc: DocumentSnapshot, farmIdFallback: String): WorkerWageHistory? {
         if (!doc.exists()) return null
-        val groupId = doc.getString("groupId") ?: return null
+        val workerId = doc.getString("workerId") ?: return null
         val validFrom = doc.getString("validFrom")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?: return null
-        return GroupWage(
+        return WorkerWageHistory(
             id = doc.id,
-            groupId = groupId,
-            menWagePaise = doc.getLong("menWagePaise") ?: return null,
-            womenWagePaise = doc.getLong("womenWagePaise") ?: return null,
+            farmId = doc.getString("farmId") ?: farmIdFallback,
+            workerId = workerId,
+            dailyWagePaise = doc.getLong("dailyWagePaise") ?: return null,
             validFrom = validFrom,
         )
     }
 
-    fun groupWageToMap(farmId: String, wage: GroupWage): Map<String, Any> = mapOf(
+    fun workerWageHistoryToMap(wage: WorkerWageHistory): Map<String, Any> = mapOf(
         "id" to wage.id,
-        "farmId" to farmId,
-        "groupId" to wage.groupId,
-        "menWagePaise" to wage.menWagePaise,
-        "womenWagePaise" to wage.womenWagePaise,
+        "farmId" to wage.farmId,
+        "workerId" to wage.workerId,
+        "dailyWagePaise" to wage.dailyWagePaise,
         "validFrom" to wage.validFrom.toString(),
     )
 
@@ -187,7 +186,7 @@ internal object FirestoreMappers {
             name = name,
             gender = gender,
             groupId = groupId,
-            specialWagePaise = doc.getLong("specialWagePaise"),
+            dailyWagePaise = doc.getLong("dailyWagePaise") ?: 0L,
             status = status,
             photoVersion = (doc.getLong("photoVersion") ?: 0L).toInt(),
         )
@@ -199,7 +198,7 @@ internal object FirestoreMappers {
         put("name", worker.name)
         put("gender", worker.gender.name)
         put("groupId", worker.groupId)
-        put("specialWagePaise", worker.specialWagePaise)
+        put("dailyWagePaise", worker.dailyWagePaise)
         put("status", worker.status.name)
         put("photoVersion", worker.photoVersion)
     }

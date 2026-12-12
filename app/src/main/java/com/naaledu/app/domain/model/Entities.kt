@@ -7,7 +7,7 @@ import java.time.LocalDate
  * Pure-Kotlin domain entities. No Android or Firebase types here, so every rule
  * in domain/engine is JVM-unit-testable. ALL money is Long paise (₹1 = 100L).
  *
- * The ten persisted records: Farm, Member, Group, GroupWage, Worker,
+ * The ten persisted records: Farm, Member, Group, Worker, WorkerWageHistory,
  * WorkerGroupHistory, Attendance, AttendanceConflict, MoneyEntry, Settlement.
  */
 
@@ -68,7 +68,7 @@ data class Member(
     val lastSyncAtEpochMs: Long? = null,
 )
 
-/** 3. Group — a set of workers sharing a daily wage. */
+/** 3. Group — a named, coloured set of workers (colour rings + section grouping). Holds no wage. */
 data class Group(
     val id: String,
     val farmId: String,
@@ -77,31 +77,36 @@ data class Group(
     val active: Boolean = true,
 )
 
-/** 4. GroupWage — append-only; a new row per change, never overwritten. */
-data class GroupWage(
-    val id: String,
-    val groupId: String,
-    val menWagePaise: Long,
-    val womenWagePaise: Long,
-    val validFrom: LocalDate,
-) {
-    fun wageFor(gender: Gender): Long = when (gender) {
-        Gender.MAN -> menWagePaise
-        Gender.WOMAN -> womenWagePaise
-    }
-}
-
-/** 5. Worker — current group/gender are the latest values; dated changes live in WorkerGroupHistory. */
+/**
+ * 4. Worker — every worker has their own daily wage. [dailyWagePaise] is the latest value;
+ * dated changes live in append-only [WorkerWageHistory] so past weeks never change.
+ * Current group/gender are the latest values; dated group changes live in WorkerGroupHistory.
+ */
 data class Worker(
     val id: String,
     val farmId: String,
     val name: String,
     val gender: Gender,
     val groupId: String,
-    val specialWagePaise: Long? = null,
+    val dailyWagePaise: Long,
     val status: WorkerStatus = WorkerStatus.ACTIVE,
     val photoVersion: Int = 0,
 )
+
+/** 5. WorkerWageHistory — append-only; a new row per wage change, never overwritten. */
+data class WorkerWageHistory(
+    val id: String,
+    val farmId: String,
+    val workerId: String,
+    val dailyWagePaise: Long,
+    val validFrom: LocalDate,
+) {
+    companion object {
+        /** Sortable id: same-day edits order by creation time (13-digit epoch ms). */
+        fun newId(workerId: String, validFrom: LocalDate, createdEpochMs: Long): String =
+            "${workerId}_${validFrom}_$createdEpochMs"
+    }
+}
 
 /** 6. WorkerGroupHistory — which group (and gender) applies from [validFrom]. */
 data class WorkerGroupHistory(
