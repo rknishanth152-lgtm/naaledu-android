@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 data class WeeklyPayWorkerItem(
@@ -116,6 +117,8 @@ class WeeklyPayViewModel @Inject constructor(
     private var extraSettlements: List<Settlement> = emptyList()
     private var initializedWeekIso: String? = null
     private var observedFarmId: String? = null
+    private val settlementOpInFlight = AtomicBoolean(false)
+    private val settleTodayInFlight = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
@@ -182,20 +185,27 @@ class WeeklyPayViewModel @Inject constructor(
         val farmId = session.activeFarmId ?: return
         val currentWeek = session.currentWeek
         if (session.today !in currentWeek || session.today == currentWeek.end) return
+        if (!settleTodayInFlight.compareAndSet(false, true)) return
 
         val result = WeekPeriodCalculator.settleToday(currentWeek, session.today, session.settleDay)
         viewModelScope.launch {
-            farmRepository.setLastClosedWeekEnd(farmId, result.closedWeek.end).onSuccess {
-                selectedWeekOverride = result.closedWeek
-                rebuildState(sessionSource.state.value)
-            }.onFailure {
-                _uiState.update { it.copy(messageRes = R.string.error_generic, messageArg = null) }
+            try {
+                farmRepository.setLastClosedWeekEnd(farmId, result.closedWeek.end).onSuccess {
+                    if (observedFarmId == farmId) {
+                        selectedWeekOverride = result.closedWeek
+                        rebuildState(sessionSource.state.value)
+                    }
+                }.onFailure {
+                    _uiState.update { it.copy(messageRes = R.string.error_generic, messageArg = null) }
+                }
+            } finally {
+                settleTodayInFlight.set(false)
             }
         }
     }
 
     fun setFinalAmount(workerId: String, desiredRupees: Long) {
-        if (desiredRupees < 0L) return
+        if (desiredRupees !in 0L..MAX_SETTLEMENT_RUPEES) return
         val item = findWorkerItem(workerId) ?: return
         if (item.isPaid) return
         val adj = PayCalculator.adjustmentForFinalAmount(item.breakdown, desiredRupees * 100L)
@@ -221,9 +231,10 @@ class WeeklyPayViewModel @Inject constructor(
         val farmId = session.activeFarmId ?: return
         val myUid = session.authUser?.uid ?: return
         val item = findWorkerItem(workerId) ?: return
-        if (_uiState.value.busyWorkerId != null) return
+        if (_uiState.value.busyWorkerId != null || !settlementOpInFlight.compareAndSet(false, true)) return
 
         if (item.hasOpenConflict) {
+            settlementOpInFlight.set(false)
             _uiState.update { it.copy(messageRes = R.string.pay_blocked_conflict, messageArg = null) }
             return
         }
@@ -236,55 +247,59 @@ class WeeklyPayViewModel @Inject constructor(
         )
         _uiState.update { it.copy(busyWorkerId = workerId, messageRes = null, messageArg = null) }
         viewModelScope.launch {
-            moneyAndSettlementRepository.markAsPaid(
-                farmId = farmId,
-                settlement = snapshot,
-                hasOpenConflict = item.hasOpenConflict,
-                existingCached = item.settlement,
-            ).fold(
-                onSuccess = {
-                    draftAdjustments.remove(adjustmentKey(item.breakdown.week, workerId))
-                    _uiState.update {
-                        it.copy(
-                            busyWorkerId = null,
-                            messageRes = R.string.pay_marked_paid_toast,
-                            messageArg = item.worker.name,
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    when (err) {
-                        is AlreadyPaidException -> {
-                            val byName = err.paidByUid?.let { session.memberName(it) }.orEmpty()
-                            _uiState.update {
-                                it.copy(
-                                    busyWorkerId = null,
-                                    messageRes = R.string.pay_already_paid_by,
-                                    messageArg = byName.ifBlank { "?" },
-                                )
+            try {
+                moneyAndSettlementRepository.markAsPaid(
+                    farmId = farmId,
+                    settlement = snapshot,
+                    hasOpenConflict = item.hasOpenConflict,
+                    existingCached = item.settlement,
+                ).fold(
+                    onSuccess = {
+                        draftAdjustments.remove(adjustmentKey(item.breakdown.week, workerId))
+                        _uiState.update {
+                            it.copy(
+                                busyWorkerId = null,
+                                messageRes = R.string.pay_marked_paid_toast,
+                                messageArg = item.worker.name,
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        when (err) {
+                            is AlreadyPaidException -> {
+                                val byName = err.paidByUid?.let { session.memberName(it) }.orEmpty()
+                                _uiState.update {
+                                    it.copy(
+                                        busyWorkerId = null,
+                                        messageRes = R.string.pay_already_paid_by,
+                                        messageArg = byName.ifBlank { "?" },
+                                    )
+                                }
+                            }
+                            is SettlementBlockedByConflictException -> {
+                                _uiState.update {
+                                    it.copy(
+                                        busyWorkerId = null,
+                                        messageRes = R.string.pay_blocked_conflict,
+                                        messageArg = null,
+                                    )
+                                }
+                            }
+                            else -> {
+                                _uiState.update {
+                                    it.copy(
+                                        busyWorkerId = null,
+                                        messageRes = R.string.error_generic,
+                                        messageArg = null,
+                                    )
+                                }
                             }
                         }
-                        is SettlementBlockedByConflictException -> {
-                            _uiState.update {
-                                it.copy(
-                                    busyWorkerId = null,
-                                    messageRes = R.string.pay_blocked_conflict,
-                                    messageArg = null,
-                                )
-                            }
-                        }
-                        else -> {
-                            _uiState.update {
-                                it.copy(
-                                    busyWorkerId = null,
-                                    messageRes = R.string.error_generic,
-                                    messageArg = null,
-                                )
-                            }
-                        }
-                    }
-                },
-            )
+                    },
+                )
+            } finally {
+                settlementOpInFlight.set(false)
+            }
         }
     }
 
@@ -305,31 +320,40 @@ class WeeklyPayViewModel @Inject constructor(
     }
 
     fun confirmUnmarkPaid() {
-        val preview = _uiState.value.unmarkPreview ?: return
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        val settlement = preview.item.settlement ?: return
+        if (_uiState.value.busyWorkerId != null || !settlementOpInFlight.compareAndSet(false, true)) return
+        val preview = _uiState.value.unmarkPreview
+        val settlement = preview?.item?.settlement
+        if (preview == null || settlement == null) {
+            settlementOpInFlight.set(false)
+            return
+        }
         _uiState.update { it.copy(unmarkPreview = null, busyWorkerId = preview.item.worker.id) }
         viewModelScope.launch {
-            moneyAndSettlementRepository.unmarkPaid(
-                farmId = farmId,
-                settlement = settlement,
-                actorRole = session.currentRole,
-            ).fold(
-                onSuccess = {
-                    _uiState.update {
-                        it.copy(
-                            busyWorkerId = null,
-                            messageRes = R.string.pay_unmarked_toast,
-                            messageArg = preview.item.worker.name,
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                    _uiState.update { it.copy(busyWorkerId = null, messageRes = res, messageArg = null) }
-                },
-            )
+            try {
+                moneyAndSettlementRepository.unmarkPaid(
+                    farmId = farmId,
+                    settlement = settlement,
+                    actorRole = session.currentRole,
+                ).fold(
+                    onSuccess = {
+                        _uiState.update {
+                            it.copy(
+                                busyWorkerId = null,
+                                messageRes = R.string.pay_unmarked_toast,
+                                messageArg = preview.item.worker.name,
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
+                        _uiState.update { it.copy(busyWorkerId = null, messageRes = res, messageArg = null) }
+                    },
+                )
+            } finally {
+                settlementOpInFlight.set(false)
+            }
         }
     }
 
@@ -350,6 +374,7 @@ class WeeklyPayViewModel @Inject constructor(
                     start = week.start.minusDays(7),
                     end = week.end,
                 )
+                if (observedFarmId != farmId) return@launch
                 attResult.onSuccess { extraAttendance = it }
                 moneyResult.onSuccess { extraMoney = it }
                 setResult.onSuccess { extraSettlements = it }
@@ -379,6 +404,7 @@ class WeeklyPayViewModel @Inject constructor(
         val allSettlements = mergeById(extraSettlements, session.settlementsWindow) { it.id }
 
         val weekAttendanceByWorker = allAttendance.filter { it.date in week }.groupBy { it.workerId }
+        val weekMoneyByWorker = allMoney.filter { !it.deleted && it.date in week }.groupBy { it.workerId }
         val currentSettlementsByWorker = allSettlements
             .filter { it.weekStart == week.start && it.weekEnd == week.end }
             .associateBy { it.workerId }
@@ -408,7 +434,7 @@ class WeeklyPayViewModel @Inject constructor(
                 worker = worker,
                 week = week,
                 dayMarks = dayMarks,
-                moneyEntries = allMoney,
+                moneyEntries = weekMoneyByWorker[worker.id].orEmpty(),
                 carriedInPaise = carriedIn,
                 adjustmentPaise = adjustment,
             )
@@ -500,5 +526,9 @@ class WeeklyPayViewModel @Inject constructor(
         older.forEach { map[idOf(it)] = it }
         live.forEach { map[idOf(it)] = it }
         return map.values.toList()
+    }
+
+    private companion object {
+        const val MAX_SETTLEMENT_RUPEES: Long = 10_000_000L // ₹1 crore (matches firestore.rules)
     }
 }

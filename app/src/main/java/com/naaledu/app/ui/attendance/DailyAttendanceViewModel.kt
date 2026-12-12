@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 enum class AttendanceStep { MARK, CHECK }
@@ -95,7 +96,10 @@ class DailyAttendanceViewModel @Inject constructor(
     private var hasUnsavedDraft: Boolean = false
     private var initializedKey: String? = null
     private var observedFarmId: String? = null
+    private var observedToday: LocalDate? = null
     private var extraFetchedAttendance: List<Attendance> = emptyList()
+    private val saveInFlight = AtomicBoolean(false)
+    private val conflictResolveInFlight = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
@@ -113,8 +117,14 @@ class DailyAttendanceViewModel @Inject constructor(
                             lockedWorkerAlertName = null,
                         )
                     }
+                } else if (observedToday != null && observedToday != session.today && !hasUnsavedDraft) {
+                    // Midnight rollover: advance selectedDate when the screen was resting on the old "today".
+                    if (_uiState.value.selectedDate == observedToday) {
+                        _uiState.update { it.copy(selectedDate = session.today) }
+                    }
                 }
                 observedFarmId = session.activeFarmId
+                observedToday = session.today
                 rebuildState(session)
             }
         }
@@ -182,6 +192,7 @@ class DailyAttendanceViewModel @Inject constructor(
         if (date.isBefore(windowStart)) {
             viewModelScope.launch {
                 attendanceRepository.fetchAttendanceRange(farmId, date.minusDays(14), date).onSuccess { list ->
+                    if (observedFarmId != farmId) return@onSuccess
                     extraFetchedAttendance = list
                     rebuildState(sessionSource.state.value)
                 }
@@ -259,21 +270,28 @@ class DailyAttendanceViewModel @Inject constructor(
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         val myUid = session.authUser?.uid ?: return
+        if (!conflictResolveInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            attendanceRepository.resolveConflict(
-                farmId = farmId,
-                attendance = item.attendance,
-                keepMark = keepMark,
-                resolverUid = myUid,
-                otherUid = item.otherUid,
-            ).onSuccess {
-                if (hasUnsavedDraft) {
-                    draftMarks[item.attendance.workerId] = keepMark
+            try {
+                attendanceRepository.resolveConflict(
+                    farmId = farmId,
+                    attendance = item.attendance,
+                    keepMark = keepMark,
+                    resolverUid = myUid,
+                    otherUid = item.otherUid,
+                ).onSuccess {
+                    if (observedFarmId == farmId) {
+                        if (hasUnsavedDraft) {
+                            draftMarks[item.attendance.workerId] = keepMark
+                        }
+                        _uiState.update { it.copy(noticeRes = R.string.conflict_resolved) }
+                        rebuildState(sessionSource.state.value)
+                    }
+                }.onFailure {
+                    _uiState.update { it.copy(noticeRes = R.string.error_generic) }
                 }
-                _uiState.update { it.copy(noticeRes = R.string.conflict_resolved) }
-                rebuildState(sessionSource.state.value)
-            }.onFailure {
-                _uiState.update { it.copy(noticeRes = R.string.error_generic) }
+            } finally {
+                conflictResolveInFlight.set(false)
             }
         }
     }
@@ -282,7 +300,7 @@ class DailyAttendanceViewModel @Inject constructor(
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         val myUid = session.authUser?.uid ?: return
-        if (_uiState.value.isSaving) return
+        if (!saveInFlight.compareAndSet(false, true)) return
 
         val date = _uiState.value.selectedDate
         val existingByWorker = combinedAttendance(session)
@@ -308,39 +326,44 @@ class DailyAttendanceViewModel @Inject constructor(
         }
 
         if (toWrite.isEmpty()) {
+            saveInFlight.set(false)
             onSaved()
             return
         }
 
         _uiState.update { it.copy(isSaving = true, noticeRes = null) }
         viewModelScope.launch {
-            attendanceRepository.saveDailyMarks(
-                farmId = farmId,
-                date = date,
-                uid = myUid,
-                marksByWorker = toWrite,
-            ).fold(
-                onSuccess = {
-                    hasUnsavedDraft = false
-                    draftMarks.clear()
-                    _uiState.update { it.copy(isSaving = false) }
-                    undoManager.show(
-                        messageRes = R.string.att_saved,
-                        undoneMessageRes = R.string.att_undo_restored,
-                    ) {
-                        attendanceRepository.saveDailyMarks(
-                            farmId = farmId,
-                            date = date,
-                            uid = myUid,
-                            marksByWorker = previousMyMarks,
-                        )
-                    }
-                    onSaved()
-                },
-                onFailure = {
-                    _uiState.update { it.copy(isSaving = false, noticeRes = R.string.error_generic) }
-                },
-            )
+            try {
+                attendanceRepository.saveDailyMarks(
+                    farmId = farmId,
+                    date = date,
+                    uid = myUid,
+                    marksByWorker = toWrite,
+                ).fold(
+                    onSuccess = {
+                        hasUnsavedDraft = false
+                        draftMarks.clear()
+                        _uiState.update { it.copy(isSaving = false) }
+                        undoManager.show(
+                            messageRes = R.string.att_saved,
+                            undoneMessageRes = R.string.att_undo_restored,
+                        ) {
+                            attendanceRepository.saveDailyMarks(
+                                farmId = farmId,
+                                date = date,
+                                uid = myUid,
+                                marksByWorker = previousMyMarks,
+                            )
+                        }
+                        onSaved()
+                    },
+                    onFailure = {
+                        _uiState.update { it.copy(isSaving = false, noticeRes = R.string.error_generic) }
+                    },
+                )
+            } finally {
+                saveInFlight.set(false)
+            }
         }
     }
 

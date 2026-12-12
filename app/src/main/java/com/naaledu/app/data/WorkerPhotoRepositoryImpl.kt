@@ -62,17 +62,9 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
                 val sample = (minSide / (TARGET_DIM_PX * 2)).coerceAtLeast(1)
                 if (sample > 1) decoder.setTargetSampleSize(sample)
             }
-            val cropped = centerCropSquare(decoded)
-            val scaled = if (cropped.width == TARGET_DIM_PX && cropped.height == TARGET_DIM_PX) {
-                cropped
-            } else {
-                Bitmap.createScaledBitmap(cropped, TARGET_DIM_PX, TARGET_DIM_PX, true)
-            }
             try {
-                compressToWebpTarget(scaled)
+                compressBitmapToWebp(decoded)
             } finally {
-                if (scaled !== cropped && !scaled.isRecycled) scaled.recycle()
-                if (cropped !== decoded && !cropped.isRecycled) cropped.recycle()
                 if (!decoded.isRecycled) decoded.recycle()
             }
         }
@@ -189,40 +181,8 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
         return target
     }
 
-    private fun centerCropSquare(bitmap: Bitmap): Bitmap {
-        val side = min(bitmap.width, bitmap.height)
-        val x = (bitmap.width - side) / 2
-        val y = (bitmap.height - side) / 2
-        return Bitmap.createBitmap(bitmap, x, y, side, side)
-    }
-
-    private fun compressToWebpTarget(bitmap: Bitmap): ByteArray {
-        val qualities = intArrayOf(82, 72, 60, 48, 36, 25, 15, 8)
-        var lastBytes = ByteArray(0)
-        for (q in qualities) {
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)
-            lastBytes = out.toByteArray()
-            if (lastBytes.size <= TARGET_MAX_BYTES) return lastBytes
-        }
-        if (lastBytes.size <= HARD_CAP_BYTES) return lastBytes
-
-        // Guarantee <= 65,536 bytes even on high-frequency noisy shots by stepping down dimensions.
-        for (dim in intArrayOf(192, 128)) {
-            val smaller = Bitmap.createScaledBitmap(bitmap, dim, dim, true)
-            try {
-                for (q in intArrayOf(60, 35, 15)) {
-                    val out = ByteArrayOutputStream()
-                    smaller.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)
-                    val bytes = out.toByteArray()
-                    if (bytes.size <= HARD_CAP_BYTES) return bytes
-                }
-            } finally {
-                if (smaller !== bitmap && !smaller.isRecycled) smaller.recycle()
-            }
-        }
-        throw PhotoTooLargeException()
-    }
+    internal fun compressBitmapToWebp(source: Bitmap): ByteArray =
+        compressBitmapToWebpUnderCap(source)
 
     companion object {
         const val PHOTO_DIR_NAME = "worker_photos"
@@ -230,5 +190,51 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
         const val TARGET_DIM_PX = 256
         const val TARGET_MAX_BYTES = 40 * 1024 // 40 KB target
         const val HARD_CAP_BYTES = 65_536      // 64 KB hard cap
+
+        /**
+         * Center-crops, scales to 256x256, and compresses as WEBP_LOSSY targeting <= 40 KB
+         * with guaranteed <= 65,536 byte hard cap (stepping down to 192/128/96px on extreme noise).
+         */
+        internal fun compressBitmapToWebpUnderCap(source: Bitmap): ByteArray {
+            val side = min(source.width, source.height)
+            val x = (source.width - side) / 2
+            val y = (source.height - side) / 2
+            val cropped = Bitmap.createBitmap(source, x, y, side, side)
+            val scaled = if (cropped.width == TARGET_DIM_PX && cropped.height == TARGET_DIM_PX) {
+                cropped
+            } else {
+                Bitmap.createScaledBitmap(cropped, TARGET_DIM_PX, TARGET_DIM_PX, true)
+            }
+            try {
+                val qualities = intArrayOf(82, 72, 60, 48, 36, 25, 15, 8)
+                var lastBytes = ByteArray(0)
+                for (q in qualities) {
+                    val out = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)
+                    lastBytes = out.toByteArray()
+                    if (lastBytes.size <= TARGET_MAX_BYTES) return lastBytes
+                }
+                if (lastBytes.size <= HARD_CAP_BYTES) return lastBytes
+
+                // Guarantee <= 65,536 bytes even on high-frequency noisy shots by stepping down dimensions.
+                for (dim in intArrayOf(192, 128, 96)) {
+                    val smaller = Bitmap.createScaledBitmap(scaled, dim, dim, true)
+                    try {
+                        for (q in intArrayOf(60, 35, 15, 5)) {
+                            val out = ByteArrayOutputStream()
+                            smaller.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)
+                            val bytes = out.toByteArray()
+                            if (bytes.size <= HARD_CAP_BYTES) return bytes
+                        }
+                    } finally {
+                        if (smaller !== scaled && !smaller.isRecycled) smaller.recycle()
+                    }
+                }
+                throw PhotoTooLargeException()
+            } finally {
+                if (scaled !== cropped && !scaled.isRecycled) scaled.recycle()
+                if (cropped !== source && !cropped.isRecycled) cropped.recycle()
+            }
+        }
     }
 }

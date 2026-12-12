@@ -120,6 +120,7 @@ class WeekRegisterViewModel @Inject constructor(
         if (week.start.isBefore(windowStart)) {
             viewModelScope.launch {
                 attendanceRepository.fetchAttendanceRange(farmId, week.start, week.end).onSuccess {
+                    if (observedFarmId != farmId) return@onSuccess
                     extraAttendance = it
                     rebuildState(sessionSource.state.value)
                 }

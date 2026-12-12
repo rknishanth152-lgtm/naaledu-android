@@ -22,7 +22,7 @@ android {
         minSdk = 30
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -32,6 +32,7 @@ android {
             // (no toObject reflection); Hilt, Compose, Firebase and Credential Manager ship consumer rules.
             isMinifyEnabled = true
             isShrinkResources = true
+            isDebuggable = false
             // Signed with the debug keystore whose SHA-1/SHA-256 is registered in Firebase,
             // so the release APK installs directly and Google Sign-In works.
             signingConfig = signingConfigs.getByName("debug")

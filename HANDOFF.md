@@ -165,6 +165,24 @@ The optional `mobile-mcp`, `android-development` and `security-audit-skills` ski
   - **Live vivo V2404 walkthrough (Demo mode only; live farm untouched):** visually verified upgraded duotone Home tiles in EN & தமிழ், themed My Farms switcher sheet, switching `Therku Thotam ↔ Vadakku Thotam` with full data isolation, Farm Summary (`This week` / `All time`, EN & தமிழ்), and Complete Worker Profile (`Attendance`, `Money & Pay`, `Wage history`).
   - **Live Firebase Reminder:** Run `npx firebase-tools deploy --only firestore:rules` if the latest `firebase/firestore.rules` have not yet been deployed to `naaledu-f7cd3`.
 
+## 6e. Final Release Audit, Stress Testing, Live Rules Deploy & Production APK (`v1.0.0`, 2026-12-12)
+- **Pre-Release Hygiene & Hardening:**
+  - Verified clean git working tree (removed untracked `firestore-debug.log`), zero Demo entrypoints reachable in release (and confirmed stripped from R8 `mapping.txt`), zero sensitive logs outside `if (BuildConfig.DEBUG)`, **366/366** matched EN/தமிழ் strings + **4/4** matched plurals, **0** `"village"`/`"கிராமம்"` hits, and **0** hardcoded hex colors outside `NaaleduColors.kt`.
+  - Updated `app/build.gradle.kts` (`versionCode = 1`, `versionName = "1.0.0"`, explicit `isDebuggable = false`, `isMinifyEnabled = true`, `isShrinkResources = true`, signed with the Firebase-registered debug keystore) and hardened `app/proguard-rules.pro` for Credential Manager / GoogleId, Play Integrity App Check, Jetpack SplashScreen, Navigation 3 routes, hand-mapped domain models/enums, and Coroutines.
+- **Scale, Concurrency, Multi-Farm & Boundary Hardening + Stress Suite (`ReleaseStressTest.kt` + expanded `NaaleduA11yUiTest.kt`):**
+  - Pre-indexed `WageResolver` by `workerId` (`O(1)` lookup), deduplicated conflict evaluation in `SummaryCalculator`, and pre-grouped weekly money entries in `HomeViewModel` & `WeeklyPayViewModel` — full 120-worker × 180-day × 600-money-entry scale calculation completes well under `500ms` with exact `Long` paise math and final-only rounding parity between `PayCalculator` and `SummaryCalculator`.
+  - Added atomic `AtomicBoolean` double-tap/concurrency guards across `DailyAttendanceViewModel`, `MoneyViewModel`, `WeeklyPayViewModel`, `WorkersGroupsViewModel`, and `WorkerProfileViewModel` (verified 20× concurrent invocations execute repo writes exactly once).
+  - Hardened `FarmSessionStore` (`@Volatile activeListeningFarmId`, active-farm photo scoping, testable internal constructor) and guarded in-flight older-range/detail fetches in `DailyAttendanceViewModel`, `WeeklyPayViewModel`, `WeekRegisterViewModel`, and `WorkersGroupsViewModel` — verified across 26 rapid Farm A ↔ Farm B switch cycles with **0** leaked listeners and **0** cross-farm data/photo bleed.
+  - Hardened boundary checks (`RupeeFormatter` overflow protection, `setWorkerDailyWage` / `setDailyWage` / `setFinalAmount` upper bounds matching `firestore.rules`, midnight `selectedDate` auto-advance, and `96px` WebP fallback guaranteeing `<= 65,536` bytes even on high-entropy noisy bitmaps).
+  - Expanded `NaaleduA11yUiTest` to **18** `360dp / 1.3x / தமிழ்` Robolectric checks covering Home + My Farms Switcher, Daily Attendance Step 1 & Step 2 Conflict Card, Give / Cut Money, Weekly Pay, Week Register, Workers & Groups, Group Detail, all 5 Add Worker Wizard steps, Family tab, Settings dialog, Farm Summary, Worker Profile (all 3 tabs), and 1600×1200 noisy image compression (`<= 65,536` bytes).
+- **Verification Gates & Live Deploy (all green):**
+  - `./gradlew testDebugUnitTest`: **88 tests, 0 failures, 0 errors, 0 skipped** (`ReleaseStressTest` [4] + `NaaleduA11yUiTest` [18] + domain/contract/ViewModel suites [66]).
+  - `./gradlew lintDebug`: **0 errors**, 55 pre-existing warnings (0 new), **0 `MissingTranslation`**.
+  - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: **131 passing**.
+  - Live Firestore rules deploy (`firebase deploy --only firestore:rules` to `naaledu-f7cd3`): **Deploy complete!** (`firebase/firestore.rules` compiled & released to `cloud.firestore`).
+  - `./gradlew clean assembleRelease`: **BUILD SUCCESSFUL** — signed R8-shrunk `app/build/outputs/apk/release/app-release.apk` (**6.41 MB**, `versionCode = 1`, `versionName = "1.0.0"`, `apksigner verify` V2 valid, SHA-1 `a6d0faf70ec73420608c4139009d7e1f923384bc` matching `google-services.json`), copied to `C:\Users\RK NISHANTH\OneDrive\Desktop\Naaledu-Final-Release.apk`.
+  - ADB live smoke test: vivo phone (`adb-10BF5408XT007AD-l5kS81`, `192.168.31.221:41373`) refused wireless connection at check time (Wireless Debugging off / disconnected); static R8 `mapping.txt` + `aapt2` audit verified all reflective classes kept and debug/demo code stripped.
+
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell
 $env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/dev/naaledu-android/.gradle/udtmp"

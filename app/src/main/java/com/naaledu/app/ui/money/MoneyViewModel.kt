@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.math.max
 
@@ -88,6 +89,8 @@ class MoneyViewModel @Inject constructor(
     private var selectedWorkerId: String? = null
     private var initializedKey: String? = null
     private var observedFarmId: String? = null
+    private var observedToday: LocalDate? = null
+    private val saveInFlight = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
@@ -106,8 +109,14 @@ class MoneyViewModel @Inject constructor(
                             errorRes = null,
                         )
                     }
+                } else if (observedToday != null && observedToday != session.today) {
+                    // Midnight rollover: advance selectedDate when resting on the old "today" with no draft.
+                    if (_uiState.value.selectedDate == observedToday && _uiState.value.amountDigits.isEmpty()) {
+                        _uiState.update { it.copy(selectedDate = session.today) }
+                    }
                 }
                 observedFarmId = session.activeFarmId
+                observedToday = session.today
                 rebuildState(session)
             }
         }
@@ -218,6 +227,7 @@ class MoneyViewModel @Inject constructor(
     /** Returns false if local validation rejected the save (caller can trigger reject haptic). */
     fun attemptSave(onSaved: () -> Unit): Boolean {
         val state = _uiState.value
+        if (state.isSaving || saveInFlight.get()) return false
         val session = sessionSource.state.value
         val worker = state.selectedWorker?.worker
         if (worker == null) {
@@ -268,6 +278,7 @@ class MoneyViewModel @Inject constructor(
     }
 
     fun confirmSaveDespiteDuplicate(onSaved: () -> Unit) {
+        if (_uiState.value.isSaving || saveInFlight.get()) return
         _uiState.update { it.copy(duplicatePrompt = null) }
         performSave(onSaved)
     }
@@ -278,7 +289,7 @@ class MoneyViewModel @Inject constructor(
         val farmId = session.activeFarmId ?: return
         val myUid = session.authUser?.uid ?: return
         val worker = state.selectedWorker?.worker ?: return
-        if (state.isSaving) return
+        if (state.isSaving || !saveInFlight.compareAndSet(false, true)) return
 
         val entry = MoneyEntry(
             id = "",
@@ -296,28 +307,32 @@ class MoneyViewModel @Inject constructor(
 
         _uiState.update { it.copy(isSaving = true, errorRes = null) }
         viewModelScope.launch {
-            moneyRepository.addMoneyEntry(entry).fold(
-                onSuccess = { saved ->
-                    _uiState.update {
-                        it.copy(
-                            isSaving = false,
-                            amountDigits = "",
-                            selectedReason = null,
-                            note = "",
-                        )
-                    }
-                    undoManager.show(
-                        messageRes = R.string.money_saved,
-                        undoneMessageRes = R.string.money_undo_restored,
-                    ) {
-                        moneyRepository.softDeleteMoneyEntry(farmId, saved.id)
-                    }
-                    onSaved()
-                },
-                onFailure = {
-                    _uiState.update { it.copy(isSaving = false, errorRes = R.string.error_generic) }
-                },
-            )
+            try {
+                moneyRepository.addMoneyEntry(entry).fold(
+                    onSuccess = { saved ->
+                        _uiState.update {
+                            it.copy(
+                                isSaving = false,
+                                amountDigits = "",
+                                selectedReason = null,
+                                note = "",
+                            )
+                        }
+                        undoManager.show(
+                            messageRes = R.string.money_saved,
+                            undoneMessageRes = R.string.money_undo_restored,
+                        ) {
+                            moneyRepository.softDeleteMoneyEntry(farmId, saved.id)
+                        }
+                        onSaved()
+                    },
+                    onFailure = {
+                        _uiState.update { it.copy(isSaving = false, errorRes = R.string.error_generic) }
+                    },
+                )
+            } finally {
+                saveInFlight.set(false)
+            }
         }
     }
 

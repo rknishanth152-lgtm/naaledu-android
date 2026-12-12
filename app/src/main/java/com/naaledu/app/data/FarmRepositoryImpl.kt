@@ -644,7 +644,7 @@ class FarmRepositoryImpl @Inject constructor(
         actorRole: MemberRole,
     ): Result<Unit> = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WORKER_WAGE)
-        require(dailyWagePaise > 0) { "Daily wage must be positive" }
+        require(dailyWagePaise in 1L..10_000_000L) { "Daily wage must be between ₹0.01 and ₹1,00,000" }
         val wage = WorkerWageHistory(
             id = WorkerWageHistory.newId(workerId, validFrom, System.currentTimeMillis()),
             farmId = farmId,

@@ -2,6 +2,8 @@ package com.naaledu.app.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.NaaleduLocaleProvider
 import com.naaledu.app.data.FarmSessionState
+import com.naaledu.app.data.WorkerPhotoRepositoryImpl
 import com.naaledu.app.domain.engine.Fixtures
 import com.naaledu.app.domain.model.Attendance
 import com.naaledu.app.domain.model.AttendanceMark
@@ -462,6 +465,7 @@ class NaaleduA11yUiTest {
             )
         }
         assertTrue(compose.onAllNodesWithText("1/2", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+        assertAllClickablesMeetTouchTarget("Week Register")
     }
 
     // ------------------------------------------------------------------ 5. Group Detail & Optional Groups
@@ -715,7 +719,9 @@ class NaaleduA11yUiTest {
         switcherNode.performClick()
         compose.waitForIdle()
         compose.onNodeWithText(str(R.string.farm_switcher_title)).assertIsDisplayed()
+        assertTextNotClipped(str(R.string.farm_switcher_title))
         compose.onNodeWithText(str(R.string.farm_switcher_active)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("My Farms Switcher Sheet")
         compose.onNodeWithText(str(R.string.farm_switcher_add_or_join))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -768,9 +774,12 @@ class NaaleduA11yUiTest {
         }
 
         compose.onNodeWithText(str(R.string.summary_title)).assertIsDisplayed()
+        assertTextNotClipped(str(R.string.summary_title))
         compose.onNodeWithText(str(R.string.summary_period_week)).assertIsDisplayed()
         compose.onNodeWithText(str(R.string.summary_period_month)).assertIsDisplayed()
-        compose.onNodeWithText(str(R.string.summary_period_all)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(str(R.string.summary_period_all)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Farm Summary")
+        compose.onNodeWithText(str(R.string.summary_period_all)).performClick()
         assertEquals(SummaryPeriod.ALL_TIME, selectedPeriod)
 
         compose.onNode(hasScrollToIndexAction())
@@ -849,6 +858,7 @@ class NaaleduA11yUiTest {
         }
 
         compose.onNodeWithText(str(R.string.profile_total_days_worked)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Worker Profile (Attendance)")
 
         // Scroll to detail tabs and verify all 3 tabs switch cleanly
         compose.onNode(hasScrollToIndexAction())
@@ -858,6 +868,7 @@ class NaaleduA11yUiTest {
         compose.onNode(hasScrollToIndexAction())
             .performScrollToNode(hasText(str(R.string.profile_settlements_section)))
         compose.onNodeWithText(str(R.string.profile_settlements_section)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Worker Profile (Money & Pay)")
 
         compose.onNode(hasScrollToIndexAction())
             .performScrollToNode(hasText(str(R.string.profile_tab_wage_history)))
@@ -868,5 +879,160 @@ class NaaleduA11yUiTest {
         compose.onNodeWithText(str(R.string.worker_wage_change))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+        assertAllClickablesMeetTouchTarget("Worker Profile (Wage History)")
+    }
+
+    // ------------------------------------------------------------------ 6. Release Stress UI & Bitmap Hardening
+
+    @Test
+    fun dailyAttendanceStep2_conflictCardAndSaveCta_meet48dpTouchTargets_56dpCta_noClipping() {
+        val conflictAtt = Attendance(
+            Fixtures.FARM,
+            workers.first().id,
+            today,
+            mapOf(
+                Fixtures.SON to MemberMark(AttendanceMark.PRESENT, 1_000L),
+                Fixtures.AMMA to MemberMark(AttendanceMark.HALF, 2_000L),
+            ),
+        )
+        val fakeSession = session(attendance = weekAttendance().filterNot { it.id == conflictAtt.id } + conflictAtt)
+        val vm = DailyAttendanceViewModel(fakeSession, FakeAttendanceRepository(), UndoManager())
+        setTamilContent {
+            DailyAttendanceScreen(
+                language = AppLanguage.TAMIL,
+                initialDateIso = null,
+                startAtCheckStep = true,
+                onBackHome = {},
+                onOpenWeekRegister = {},
+                onOpenWeeklyPay = {},
+                viewModel = vm,
+            )
+        }
+        compose.onNodeWithText(str(R.string.att_step2_title)).assertIsDisplayed()
+        assertTextNotClipped(str(R.string.att_step2_title))
+        assertAllClickablesMeetTouchTarget("Daily Attendance Step 2 (Check & Conflicts)")
+        assertPrimaryCta(str(R.string.att_save))
+    }
+
+    @Test
+    fun settingsDialog_andFamilyTab_meet48dpTouchTargetsAndNoClippingAt13xTamil() {
+        val fakeSession = session()
+        val vm = WorkersGroupsViewModel(
+            sessionSource = fakeSession,
+            farmRepository = FakeFarmRepository(),
+            moneyRepository = FakeMoneyAndSettlementRepository(),
+            photoRepository = FakeWorkerPhotoRepository(),
+            undoManager = UndoManager(),
+        )
+        setTamilContent {
+            WorkersGroupsScreen(
+                language = AppLanguage.TAMIL,
+                initialTab = 2, // Family tab
+                onLanguageChange = {},
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onAddOrJoinFarm = {},
+                onSignOut = {},
+                viewModel = vm,
+            )
+        }
+        assertAllClickablesMeetTouchTarget("Family Tab")
+        assertPrimaryCta(str(R.string.family_invite))
+
+        // Open Settings dialog from top bar
+        compose.onNodeWithContentDescription(str(R.string.settings_title)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.settings_title)).assertIsDisplayed()
+        assertTextNotClipped(str(R.string.settings_title))
+        compose.onNodeWithText(str(R.string.settings_language)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.onb_add_another_farm)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.onb_sign_out)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Settings Dialog")
+    }
+
+    @Test
+    fun addWorkerWizard_allFiveSteps_meet48dpTouchTargetsAnd56dpCtasAt13xTamil() {
+        val fakeSession = session()
+        val vm = WorkersGroupsViewModel(
+            sessionSource = fakeSession,
+            farmRepository = FakeFarmRepository(),
+            moneyRepository = FakeMoneyAndSettlementRepository(),
+            photoRepository = FakeWorkerPhotoRepository(),
+            undoManager = UndoManager(),
+        )
+        setTamilContent {
+            WorkersGroupsScreen(
+                language = AppLanguage.TAMIL,
+                initialTab = 0,
+                onLanguageChange = {},
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onAddOrJoinFarm = {},
+                onSignOut = {},
+                viewModel = vm,
+            )
+        }
+        compose.onNodeWithText(str(R.string.worker_add)).performClick()
+        compose.waitForIdle()
+
+        // Step 1 (Photo)
+        assertAllClickablesMeetTouchTarget("Add Worker Step 1")
+        assertPrimaryCta(str(R.string.worker_photo_skip))
+        compose.onNodeWithText(str(R.string.worker_photo_skip)).performClick()
+        compose.waitForIdle()
+
+        // Step 2 (Name)
+        vm.wizardUpdateName("Velu")
+        compose.waitForIdle()
+        assertAllClickablesMeetTouchTarget("Add Worker Step 2")
+        assertPrimaryCta(str(R.string.common_next))
+        compose.onNodeWithText(str(R.string.common_next)).performClick()
+        compose.waitForIdle()
+
+        // Step 3 (Gender)
+        assertAllClickablesMeetTouchTarget("Add Worker Step 3")
+        assertPrimaryCta(str(R.string.common_next))
+        compose.onNodeWithText(str(R.string.common_next)).performClick()
+        compose.waitForIdle()
+
+        // Step 4 (Group)
+        assertAllClickablesMeetTouchTarget("Add Worker Step 4")
+        assertPrimaryCta(str(R.string.common_next))
+        compose.onNodeWithText(str(R.string.common_next)).performClick()
+        compose.waitForIdle()
+
+        // Step 5 (Daily wage)
+        vm.wizardUpdateWage("650")
+        compose.waitForIdle()
+        assertAllClickablesMeetTouchTarget("Add Worker Step 5")
+        assertPrimaryCta(str(R.string.common_save))
+    }
+
+    @Test
+    fun largeNoisyImageCompression_alwaysEndsAtOrUnder64KbHardCap() {
+        // Generate a large high-entropy random-noise bitmap (1600x1200) representing worst-case photo compressibility.
+        val width = 1600
+        val height = 1200
+        val pixels = IntArray(width * height)
+        var rng = 0x5EED1234L
+        for (i in pixels.indices) {
+            rng = (rng * 6364136223846793005L + 1442695040888963407L)
+            val r = ((rng ushr 16) and 0xFFL).toInt()
+            val g = ((rng ushr 24) and 0xFFL).toInt()
+            val b = ((rng ushr 32) and 0xFFL).toInt()
+            pixels[i] = AndroidColor.rgb(r, g, b)
+        }
+        val noisyBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        noisyBitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        try {
+            val webpBytes = WorkerPhotoRepositoryImpl.compressBitmapToWebpUnderCap(noisyBitmap)
+            assertTrue("Compressed WebP must be non-empty", webpBytes.isNotEmpty())
+            assertTrue(
+                "Compressed WebP size ${webpBytes.size} exceeded 65,536-byte Firestore rules hard cap",
+                webpBytes.size <= WorkerPhotoRepositoryImpl.HARD_CAP_BYTES,
+            )
+        } finally {
+            if (!noisyBitmap.isRecycled) noisyBitmap.recycle()
+        }
     }
 }

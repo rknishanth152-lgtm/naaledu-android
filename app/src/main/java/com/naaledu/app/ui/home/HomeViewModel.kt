@@ -87,6 +87,9 @@ class HomeViewModel @Inject constructor(
         val weekAttendanceByWorker = session.attendanceWindow
             .filter { it.date in currentWeek }
             .groupBy { it.workerId }
+        val weekMoneyByWorker = session.moneyWindow
+            .filter { !it.deleted && it.date in currentWeek }
+            .groupBy { it.workerId }
         val settlementsByWorker = session.settlementsWindow
             .filter { it.weekStart == currentWeek.start && it.weekEnd == currentWeek.end }
             .associateBy { it.workerId }
@@ -106,7 +109,7 @@ class HomeViewModel @Inject constructor(
                 worker = worker,
                 week = currentWeek,
                 dayMarks = dayMarks,
-                moneyEntries = session.moneyWindow,
+                moneyEntries = weekMoneyByWorker[worker.id].orEmpty(),
                 carriedInPaise = priorCarriedOutByWorker[worker.id] ?: 0L,
             )
             if (PayCalculator.isListedInWeeklyPay(input)) {

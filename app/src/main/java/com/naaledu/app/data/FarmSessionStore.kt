@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -134,19 +135,50 @@ interface FarmSessionSource {
  * for the active farm so every screen stays instant and Spark reads remain minimal.
  */
 @Singleton
-class FarmSessionStore @Inject constructor(
+class FarmSessionStore internal constructor(
     private val authRepository: AuthRepository,
     private val farmRepository: FarmRepository,
     private val attendanceRepository: AttendanceRepository,
     private val moneyAndSettlementRepository: MoneyAndSettlementRepository,
     private val workerPhotoRepository: WorkerPhotoRepository,
-    private val devicePreferences: DevicePreferences,
-    private val firestoreConfig: FirestoreConfig,
+    private val activeFarmIdFlow: Flow<String?>,
+    private val setPreferredFarmId: suspend (String?) -> Unit,
+    private val syncStatusFlow: Flow<SyncStatus>,
+    private val clearAllSourcesAction: () -> Unit,
+    private val clearFarmSourcesAction: () -> Unit,
     private val demoSandbox: DemoSandbox,
     private val undoManager: UndoManager,
+    private val scope: CoroutineScope,
+    private val enableMidnightTicker: Boolean,
 ) : FarmSessionSource {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Inject
+    constructor(
+        authRepository: AuthRepository,
+        farmRepository: FarmRepository,
+        attendanceRepository: AttendanceRepository,
+        moneyAndSettlementRepository: MoneyAndSettlementRepository,
+        workerPhotoRepository: WorkerPhotoRepository,
+        devicePreferences: DevicePreferences,
+        firestoreConfig: FirestoreConfig,
+        demoSandbox: DemoSandbox,
+        undoManager: UndoManager,
+    ) : this(
+        authRepository = authRepository,
+        farmRepository = farmRepository,
+        attendanceRepository = attendanceRepository,
+        moneyAndSettlementRepository = moneyAndSettlementRepository,
+        workerPhotoRepository = workerPhotoRepository,
+        activeFarmIdFlow = devicePreferences.activeFarmId,
+        setPreferredFarmId = { devicePreferences.setActiveFarmId(it) },
+        syncStatusFlow = firestoreConfig.syncStatus,
+        clearAllSourcesAction = { firestoreConfig.clearAllSources() },
+        clearFarmSourcesAction = { firestoreConfig.clearFarmSources() },
+        demoSandbox = demoSandbox,
+        undoManager = undoManager,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        enableMidnightTicker = true,
+    )
 
     private val _state = MutableStateFlow(FarmSessionState(authUser = authRepository.currentUser.value))
     override val state: StateFlow<FarmSessionState> = combine(_state, demoSandbox.demoState) { real, demo ->
@@ -160,17 +192,23 @@ class FarmSessionStore @Inject constructor(
     private var membershipsJob: Job? = null
     private var farmJob: Job? = null
     private var photoSyncJob: Job? = null
+    @Volatile
     private var activeListeningFarmId: String? = null
 
     init {
         scope.launch {
-            firestoreConfig.syncStatus.collect { status ->
+            syncStatusFlow.collect { status ->
                 _state.update { it.copy(syncStatus = status) }
             }
         }
         scope.launch {
             workerPhotoRepository.cachedPhotos.collect { photos ->
-                _state.update { it.copy(photoFiles = photos) }
+                // Filter against active farm workers so prior-farm cached photos never bleed across switches.
+                _state.update { current ->
+                    val validWorkerIds = current.workers.mapTo(HashSet(current.workers.size)) { it.id }
+                    val scoped = if (validWorkerIds.isEmpty()) emptyMap() else photos.filterKeys { it in validWorkerIds }
+                    current.copy(photoFiles = scoped)
+                }
             }
         }
         scope.launch {
@@ -181,12 +219,14 @@ class FarmSessionStore @Inject constructor(
         // Midnight rollover: "today" used to change only when a Firestore snapshot arrived, so an
         // app left open overnight on a quiet farm defaulted attendance/money to yesterday.
         // Doze can delay this tick; MainActivity also calls refreshToday() on every resume.
-        scope.launch {
-            while (isActive) {
-                val now = LocalDateTime.now()
-                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
-                delay(Duration.between(now, nextMidnight).toMillis() + MIDNIGHT_SLACK_MS)
-                refreshToday()
+        if (enableMidnightTicker) {
+            scope.launch {
+                while (isActive) {
+                    val now = LocalDateTime.now()
+                    val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+                    delay(Duration.between(now, nextMidnight).toMillis() + MIDNIGHT_SLACK_MS)
+                    refreshToday()
+                }
             }
         }
     }
@@ -198,7 +238,7 @@ class FarmSessionStore @Inject constructor(
         activeListeningFarmId = null
 
         if (user == null) {
-            firestoreConfig.clearAllSources()
+            clearAllSourcesAction()
             _state.value = FarmSessionState(
                 authUser = null,
                 membershipsLoaded = true,
@@ -212,7 +252,7 @@ class FarmSessionStore @Inject constructor(
         membershipsJob = scope.launch {
             combine(
                 farmRepository.observeMemberships(user.uid),
-                devicePreferences.activeFarmId,
+                activeFarmIdFlow,
             ) { memberships, preferredFarmId ->
                 memberships to preferredFarmId
             }.distinctUntilChanged().collect { (memberships, preferredFarmId) ->
@@ -226,7 +266,7 @@ class FarmSessionStore @Inject constructor(
                         // Only persist fallback when no farm was chosen yet or the active farm was revoked;
                         // do NOT clobber a freshly created/joined farmId before its membership snapshot arrives.
                         if (preferredFarmId == null || wasRemovedFromFarm) {
-                            scope.launch { devicePreferences.setActiveFarmId(firstId) }
+                            scope.launch { setPreferredFarmId(firstId) }
                         }
                         firstId
                     }
@@ -254,7 +294,7 @@ class FarmSessionStore @Inject constructor(
         farmJob?.cancel()
         photoSyncJob?.cancel()
         activeListeningFarmId = farmId
-        firestoreConfig.clearFarmSources()
+        clearFarmSourcesAction()
         // Immediately clear prior farm's data so Farm A rows never flash on Farm B while new listeners attach.
         _state.update {
             it.copy(
@@ -304,7 +344,13 @@ class FarmSessionStore @Inject constructor(
             combine(coreFlow, ledgerFlow) { core, ledger -> core to ledger }
                 .collect { (core, ledger) ->
                     if (activeListeningFarmId != farmId) return@collect
+                    val cachedPhotos = workerPhotoRepository.cachedPhotos.value
+                    val validWorkerIds = core.workers.mapTo(HashSet(core.workers.size)) { it.id }
+                    val scopedPhotos = if (validWorkerIds.isEmpty()) emptyMap() else cachedPhotos.filterKeys { it in validWorkerIds }
                     _state.update { current ->
+                        if (activeListeningFarmId != farmId || current.activeFarmId != farmId) {
+                            return@update current
+                        }
                         current.copy(
                             farm = core.farm,
                             members = core.members,
@@ -315,12 +361,15 @@ class FarmSessionStore @Inject constructor(
                             attendanceWindow = ledger.attendance,
                             moneyWindow = ledger.money,
                             settlementsWindow = ledger.settlements,
+                            photoFiles = scopedPhotos,
                             today = LocalDate.now(),
                         )
                     }
                     photoSyncJob?.cancel()
                     photoSyncJob = scope.launch {
-                        workerPhotoRepository.syncWorkerPhotos(farmId, core.workers)
+                        if (activeListeningFarmId == farmId) {
+                            workerPhotoRepository.syncWorkerPhotos(farmId, core.workers)
+                        }
                     }
                 }
         }
@@ -332,7 +381,7 @@ class FarmSessionStore @Inject constructor(
             demoSandbox.switchFarm(farmId)
             return
         }
-        devicePreferences.setActiveFarmId(farmId)
+        setPreferredFarmId(farmId)
     }
 
     override fun refreshToday(today: LocalDate) {

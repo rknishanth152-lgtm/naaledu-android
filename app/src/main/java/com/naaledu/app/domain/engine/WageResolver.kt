@@ -13,14 +13,24 @@ import java.time.LocalDate
  * Returns null when no positive wage is defined for that date.
  */
 class WageResolver(
-    private val wageHistory: List<WorkerWageHistory>,
+    wageHistory: List<WorkerWageHistory>,
 ) {
+    // Pre-indexed by workerId and sorted newest-first so 120 workers x 180 days resolves in O(1) lookup.
+    private val historyByWorker: Map<String, List<WorkerWageHistory>> = wageHistory
+        .groupBy { it.workerId }
+        .mapValues { (_, list) ->
+            list.sortedWith(compareByDescending<WorkerWageHistory> { it.validFrom }.thenByDescending { it.id })
+        }
+
     fun dayWagePaise(worker: Worker, date: LocalDate): Long? {
-        val wage = wageHistory
-            .filter { it.workerId == worker.id && !it.validFrom.isAfter(date) }
-            .maxWithOrNull(compareBy<WorkerWageHistory>({ it.validFrom }, { it.id }))
+        val wage = historyByWorker[worker.id]
+            ?.firstOrNull { !it.validFrom.isAfter(date) }
             ?.dailyWagePaise
             ?: worker.dailyWagePaise
         return wage.takeIf { it > 0L }
     }
+
+    /** Append-only wage history for a single worker, newest-first. */
+    fun historyForWorker(workerId: String): List<WorkerWageHistory> =
+        historyByWorker[workerId].orEmpty()
 }

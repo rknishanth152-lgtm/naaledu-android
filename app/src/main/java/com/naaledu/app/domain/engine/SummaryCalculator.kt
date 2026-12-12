@@ -207,25 +207,17 @@ class SummaryCalculator(
             SummaryPeriod.ALL_TIME -> true
         }
 
-        // Deduplicate attendance by date (latest/single doc per date)
+        // Deduplicate attendance by date (latest/single doc per date) and evaluate conflicts once.
         val attendanceByDate = workerAttendance
             .filter { !it.date.isAfter(today) }
             .associateBy { it.date }
-
-        var allTimeFirst: LocalDate? = null
-        var allTimeLast: LocalDate? = null
-        for ((date, att) in attendanceByDate) {
-            val mark = ConflictResolver.evaluate(att).effectiveMark
-            if (mark == AttendanceMark.PRESENT || mark == AttendanceMark.HALF) {
-                if (allTimeFirst == null || date.isBefore(allTimeFirst)) allTimeFirst = date
-                if (allTimeLast == null || date.isAfter(allTimeLast)) allTimeLast = date
-            }
-        }
 
         val allActivePaidSettlements = workerSettlements.filter { it.status == SettlementStatus.PAID }
         fun isDateSettled(date: LocalDate): Boolean =
             allActivePaidSettlements.any { !date.isBefore(it.weekStart) && !date.isAfter(it.weekEnd) }
 
+        var allTimeFirst: LocalDate? = null
+        var allTimeLast: LocalDate? = null
         var fullDays = 0
         var halfDays = 0
         var conflictDays = 0
@@ -237,10 +229,14 @@ class SummaryCalculator(
         val attendanceItems = mutableListOf<WorkerAttendanceLogItem>()
 
         for ((date, att) in attendanceByDate) {
-            if (!inRange(date)) continue
             val eval = ConflictResolver.evaluate(att)
-            if (eval.hasConflict) conflictDays++
             val mark = eval.effectiveMark
+            if (mark == AttendanceMark.PRESENT || mark == AttendanceMark.HALF) {
+                if (allTimeFirst == null || date.isBefore(allTimeFirst)) allTimeFirst = date
+                if (allTimeLast == null || date.isAfter(allTimeLast)) allTimeLast = date
+            }
+            if (!inRange(date)) continue
+            if (eval.hasConflict) conflictDays++
             if (mark == AttendanceMark.ABSENT) continue
 
             val rate = wageResolver.dayWagePaise(worker, date) ?: 0L
@@ -330,9 +326,7 @@ class SummaryCalculator(
                 )
             }
 
-        val workerWageTimeline = wageHistory
-            .filter { it.workerId == worker.id }
-            .sortedWith(compareByDescending<WorkerWageHistory> { it.validFrom }.thenByDescending { it.id })
+        val workerWageTimeline = wageResolver.historyForWorker(worker.id)
 
         return WorkerCompleteSummary(
             worker = worker,

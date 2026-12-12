@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 data class GroupListItem(
@@ -143,6 +144,11 @@ class WorkersGroupsViewModel @Inject constructor(
     private var fetchedWorkerHistory: List<MoneyEntry> = emptyList()
     private var initializedTab: Int? = null
     private var observedFarmId: String? = null
+    private val wizardSaveInFlight = AtomicBoolean(false)
+    private val groupAssignInFlight = AtomicBoolean(false)
+    private val groupRemoveInFlight = AtomicBoolean(false)
+    private val mutationInFlight = AtomicBoolean(false)
+    private val inviteInFlight = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
@@ -277,13 +283,15 @@ class WorkersGroupsViewModel @Inject constructor(
         val wizard = _uiState.value.wizard ?: return
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        if (wizard.isBusy) return
+        if (wizard.isBusy || !wizardSaveInFlight.compareAndSet(false, true)) return
         if (wizard.name.trim().isEmpty()) {
+            wizardSaveInFlight.set(false)
             _uiState.update { it.copy(wizard = wizard.copy(step = 2, errorRes = R.string.error_name_required)) }
             return
         }
         val wageRupees = wizard.wageDigits.toLongOrNull() ?: 0L
-        if (wageRupees <= 0L) {
+        if (wageRupees !in 1L..MAX_WAGE_RUPEES) {
+            wizardSaveInFlight.set(false)
             _uiState.update {
                 it.copy(wizard = wizard.copy(step = WIZARD_STEP_COUNT, errorRes = R.string.error_wage_required))
             }
@@ -292,36 +300,40 @@ class WorkersGroupsViewModel @Inject constructor(
 
         _uiState.update { it.copy(wizard = wizard.copy(isBusy = true, errorRes = null)) }
         viewModelScope.launch {
-            farmRepository.addWorker(
-                farmId = farmId,
-                name = wizard.name.trim(),
-                gender = wizard.gender,
-                groupId = wizard.selectedGroupId,
-                dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
-                validFrom = session.currentWeek.start,
-            ).fold(
-                onSuccess = { created ->
-                    val bytes = wizard.photoBytes
-                    if (bytes != null) {
-                        photoRepository.uploadWorkerPhoto(
-                            farmId = farmId,
-                            workerId = created.id,
-                            currentPhotoVersion = 0,
-                            webpBytes = bytes,
-                        ).onFailure { photoErr ->
-                            debugLogError("uploadWorkerPhoto", photoErr)
-                            _uiState.update { it.copy(messageRes = errorResFor(photoErr)) }
+            try {
+                farmRepository.addWorker(
+                    farmId = farmId,
+                    name = wizard.name.trim(),
+                    gender = wizard.gender,
+                    groupId = wizard.selectedGroupId,
+                    dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
+                    validFrom = session.currentWeek.start,
+                ).fold(
+                    onSuccess = { created ->
+                        val bytes = wizard.photoBytes
+                        if (bytes != null) {
+                            photoRepository.uploadWorkerPhoto(
+                                farmId = farmId,
+                                workerId = created.id,
+                                currentPhotoVersion = 0,
+                                webpBytes = bytes,
+                            ).onFailure { photoErr ->
+                                debugLogError("uploadWorkerPhoto", photoErr)
+                                _uiState.update { it.copy(messageRes = errorResFor(photoErr)) }
+                            }
                         }
-                    }
-                    _uiState.update { it.copy(wizard = null) }
-                },
-                onFailure = { err ->
-                    debugLogError("wizardSaveWorker", err)
-                    _uiState.update { state ->
-                        state.copy(wizard = state.wizard?.copy(isBusy = false, errorRes = errorResFor(err)))
-                    }
-                },
-            )
+                        _uiState.update { it.copy(wizard = null) }
+                    },
+                    onFailure = { err ->
+                        debugLogError("wizardSaveWorker", err)
+                        _uiState.update { state ->
+                            state.copy(wizard = state.wizard?.copy(isBusy = false, errorRes = errorResFor(err)))
+                        }
+                    },
+                )
+            } finally {
+                wizardSaveInFlight.set(false)
+            }
         }
     }
 
@@ -334,6 +346,7 @@ class WorkersGroupsViewModel @Inject constructor(
         val farmId = sessionSource.state.value.activeFarmId ?: return
         viewModelScope.launch {
             moneyRepository.fetchWorkerMoneyHistory(farmId, workerId).onSuccess { list ->
+                if (observedFarmId != farmId || selectedWorkerDetailId != workerId) return@onSuccess
                 fetchedWorkerHistory = list
                 rebuildState(sessionSource.state.value)
             }
@@ -358,45 +371,55 @@ class WorkersGroupsViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            farmRepository.updateWorker(
-                farmId = farmId,
-                worker = worker,
-                newName = newName.trim(),
-                newGender = newGender,
-                newGroupId = newGroupId,
-                changeValidFrom = effectiveFrom,
-            ).onFailure { err ->
-                debugLogError("updateWorkerDetails", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            try {
+                farmRepository.updateWorker(
+                    farmId = farmId,
+                    worker = worker,
+                    newName = newName.trim(),
+                    newGender = newGender,
+                    newGroupId = newGroupId,
+                    changeValidFrom = effectiveFrom,
+                ).onFailure { err ->
+                    debugLogError("updateWorkerDetails", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
+                }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
 
     fun updateWorkerPhoto(worker: Worker, uri: Uri) {
         val farmId = sessionSource.state.value.activeFarmId ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
-            photoRepository.compressPhoto(uri).fold(
-                onSuccess = { bytes ->
-                    photoRepository.uploadWorkerPhoto(
-                        farmId = farmId,
-                        workerId = worker.id,
-                        currentPhotoVersion = worker.photoVersion,
-                        webpBytes = bytes,
-                    ).fold(
-                        onSuccess = { _uiState.update { it.copy(isBusy = false) } },
-                        onFailure = { err ->
-                            val res = if (err is PhotoTooLargeException) R.string.error_photo_too_large else R.string.error_generic
-                            _uiState.update { it.copy(isBusy = false, messageRes = res) }
-                        },
-                    )
-                },
-                onFailure = { err ->
-                    val res = if (err is PhotoTooLargeException) R.string.error_photo_too_large else R.string.error_generic
-                    _uiState.update { it.copy(isBusy = false, messageRes = res) }
-                },
-            )
+            try {
+                photoRepository.compressPhoto(uri).fold(
+                    onSuccess = { bytes ->
+                        photoRepository.uploadWorkerPhoto(
+                            farmId = farmId,
+                            workerId = worker.id,
+                            currentPhotoVersion = worker.photoVersion,
+                            webpBytes = bytes,
+                        ).fold(
+                            onSuccess = { _uiState.update { it.copy(isBusy = false) } },
+                            onFailure = { err ->
+                                val res = if (err is PhotoTooLargeException) R.string.error_photo_too_large else R.string.error_generic
+                                _uiState.update { it.copy(isBusy = false, messageRes = res) }
+                            },
+                        )
+                    },
+                    onFailure = { err ->
+                        val res = if (err is PhotoTooLargeException) R.string.error_photo_too_large else R.string.error_generic
+                        _uiState.update { it.copy(isBusy = false, messageRes = res) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
         }
     }
 
@@ -404,30 +427,40 @@ class WorkersGroupsViewModel @Inject constructor(
     fun setWorkerDailyWage(workerId: String, wageRupees: Long, validFrom: LocalDate) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        if (wageRupees <= 0L) {
+        if (wageRupees !in 1L..MAX_WAGE_RUPEES) {
             _uiState.update { it.copy(messageRes = R.string.error_wage_required) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            farmRepository.setWorkerDailyWage(
-                farmId = farmId,
-                workerId = workerId,
-                dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
-                validFrom = validFrom,
-                actorRole = session.currentRole,
-            ).onFailure { err ->
-                val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                _uiState.update { it.copy(messageRes = res) }
+            try {
+                farmRepository.setWorkerDailyWage(
+                    farmId = farmId,
+                    workerId = workerId,
+                    dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
+                    validFrom = validFrom,
+                    actorRole = session.currentRole,
+                ).onFailure { err ->
+                    val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
+                    _uiState.update { it.copy(messageRes = res) }
+                }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
 
     fun toggleWorkerStatus(worker: Worker) {
         val farmId = sessionSource.state.value.activeFarmId ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
         val next = if (worker.status == WorkerStatus.ACTIVE) WorkerStatus.NOT_COMING else WorkerStatus.ACTIVE
         viewModelScope.launch {
-            farmRepository.setWorkerStatus(farmId, worker.id, next).onFailure {
-                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            try {
+                farmRepository.setWorkerStatus(farmId, worker.id, next).onFailure {
+                    _uiState.update { it.copy(messageRes = R.string.error_generic) }
+                }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
@@ -439,15 +472,22 @@ class WorkersGroupsViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_week_locked) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            moneyRepository.softDeleteMoneyEntry(farmId, entry.id).onSuccess {
-                fetchedWorkerHistory = fetchedWorkerHistory.map {
-                    if (it.id == entry.id) it.copy(deleted = true) else it
+            try {
+                moneyRepository.softDeleteMoneyEntry(farmId, entry.id).onSuccess {
+                    if (observedFarmId == farmId) {
+                        fetchedWorkerHistory = fetchedWorkerHistory.map {
+                            if (it.id == entry.id) it.copy(deleted = true) else it
+                        }
+                        rebuildState(sessionSource.state.value)
+                    }
+                }.onFailure { err ->
+                    debugLogError("softDeleteMoneyEntry", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
                 }
-                rebuildState(sessionSource.state.value)
-            }.onFailure { err ->
-                debugLogError("removeWorkerFromGroup", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
@@ -468,14 +508,21 @@ class WorkersGroupsViewModel @Inject constructor(
     fun assignWorkersToGroup(groupId: String, workerIds: List<String>) {
         val farmId = sessionSource.state.value.activeFarmId ?: return
         if (workerIds.isEmpty()) return
+        if (!groupAssignInFlight.compareAndSet(false, true)) return
+        _uiState.update { it.copy(isBusy = true) }
         viewModelScope.launch {
-            farmRepository.assignWorkersToGroup(
-                farmId = farmId,
-                groupId = groupId,
-                workerIds = workerIds,
-            ).onFailure { err ->
-                debugLogError("assignWorkersToGroup", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            try {
+                farmRepository.assignWorkersToGroup(
+                    farmId = farmId,
+                    groupId = groupId,
+                    workerIds = workerIds,
+                ).onFailure { err ->
+                    debugLogError("assignWorkersToGroup", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
+                }
+            } finally {
+                groupAssignInFlight.set(false)
+                _uiState.update { it.copy(isBusy = false) }
             }
         }
     }
@@ -483,23 +530,30 @@ class WorkersGroupsViewModel @Inject constructor(
     fun removeWorkerFromGroup(workerId: String) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
+        if (!groupRemoveInFlight.compareAndSet(false, true)) return
         val previousGroupId = session.workers.firstOrNull { it.id == workerId }?.groupId
+        _uiState.update { it.copy(isBusy = true) }
         viewModelScope.launch {
-            farmRepository.removeWorkerFromGroup(
-                farmId = farmId,
-                workerId = workerId,
-            ).onSuccess {
-                if (previousGroupId != null) {
-                    undoManager.show(
-                        messageRes = R.string.group_worker_removed,
-                        undoneMessageRes = R.string.group_worker_restored,
-                    ) {
-                        farmRepository.assignWorkersToGroup(farmId, previousGroupId, listOf(workerId))
+            try {
+                farmRepository.removeWorkerFromGroup(
+                    farmId = farmId,
+                    workerId = workerId,
+                ).onSuccess {
+                    if (previousGroupId != null && observedFarmId == farmId) {
+                        undoManager.show(
+                            messageRes = R.string.group_worker_removed,
+                            undoneMessageRes = R.string.group_worker_restored,
+                        ) {
+                            farmRepository.assignWorkersToGroup(farmId, previousGroupId, listOf(workerId))
+                        }
                     }
+                }.onFailure { err ->
+                    debugLogError("removeWorkerFromGroup", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
                 }
-            }.onFailure { err ->
-                debugLogError("removeWorkerFromGroup", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            } finally {
+                groupRemoveInFlight.set(false)
+                _uiState.update { it.copy(isBusy = false) }
             }
         }
     }
@@ -513,15 +567,20 @@ class WorkersGroupsViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            farmRepository.addGroup(
-                farmId = farmId,
-                name = name.trim(),
-                color = color,
-                actorRole = session.currentRole,
-            ).onFailure { err ->
-                debugLogError("addGroup", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            try {
+                farmRepository.addGroup(
+                    farmId = farmId,
+                    name = name.trim(),
+                    color = color,
+                    actorRole = session.currentRole,
+                ).onFailure { err ->
+                    debugLogError("addGroup", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
+                }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
@@ -533,16 +592,21 @@ class WorkersGroupsViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            farmRepository.updateGroup(
-                farmId = farmId,
-                groupId = item.group.id,
-                name = newName.trim(),
-                color = newColor,
-                actorRole = session.currentRole,
-            ).onFailure { err ->
-                debugLogError("updateGroup", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            try {
+                farmRepository.updateGroup(
+                    farmId = farmId,
+                    groupId = item.group.id,
+                    name = newName.trim(),
+                    color = newColor,
+                    actorRole = session.currentRole,
+                ).onFailure { err ->
+                    debugLogError("updateGroup", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
+                }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
@@ -550,23 +614,28 @@ class WorkersGroupsViewModel @Inject constructor(
     fun deleteGroup(item: GroupListItem) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
         val workerIdsInGroup = session.workers
             .filter { it.groupId == item.group.id }
             .map { it.id }
         viewModelScope.launch {
-            farmRepository.deleteGroup(
-                farmId = farmId,
-                groupId = item.group.id,
-                workerIdsInGroup = workerIdsInGroup,
-                actorRole = session.currentRole,
-            ).onSuccess {
-                if (selectedGroupDetailId == item.group.id) {
-                    selectedGroupDetailId = null
-                    _uiState.update { it.copy(groupDetail = null) }
+            try {
+                farmRepository.deleteGroup(
+                    farmId = farmId,
+                    groupId = item.group.id,
+                    workerIdsInGroup = workerIdsInGroup,
+                    actorRole = session.currentRole,
+                ).onSuccess {
+                    if (selectedGroupDetailId == item.group.id) {
+                        selectedGroupDetailId = null
+                        _uiState.update { it.copy(groupDetail = null) }
+                    }
+                }.onFailure { err ->
+                    debugLogError("deleteGroup", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
                 }
-            }.onFailure { err ->
-                debugLogError("deleteGroup", err)
-                _uiState.update { it.copy(messageRes = errorResFor(err)) }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
@@ -580,28 +649,32 @@ class WorkersGroupsViewModel @Inject constructor(
         val farmName = session.farm?.name
             ?: session.memberships.firstOrNull { it.farmId == farmId }?.farmName
             ?: return
-        if (_uiState.value.isGeneratingInvite) return
+        if (_uiState.value.isGeneratingInvite || !inviteInFlight.compareAndSet(false, true)) return
 
         _uiState.update { it.copy(isGeneratingInvite = true, messageRes = null) }
         viewModelScope.launch {
-            farmRepository.createInvite(farmId, farmName, uid).fold(
-                onSuccess = { invite ->
-                    val qr = withContext(Dispatchers.Default) {
-                        InviteQrHelper.generateQrBitmap(InviteQrHelper.buildQrPayload(invite.code))
-                    }
-                    _uiState.update {
-                        it.copy(
-                            isGeneratingInvite = false,
-                            inviteDisplay = InviteDisplayState(invite, qr),
-                        )
-                    }
-                },
-                onFailure = {
-                    _uiState.update {
-                        it.copy(isGeneratingInvite = false, messageRes = R.string.error_generic)
-                    }
-                },
-            )
+            try {
+                farmRepository.createInvite(farmId, farmName, uid).fold(
+                    onSuccess = { invite ->
+                        val qr = withContext(Dispatchers.Default) {
+                            InviteQrHelper.generateQrBitmap(InviteQrHelper.buildQrPayload(invite.code))
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isGeneratingInvite = false,
+                                inviteDisplay = InviteDisplayState(invite, qr),
+                            )
+                        }
+                    },
+                    onFailure = {
+                        _uiState.update {
+                            it.copy(isGeneratingInvite = false, messageRes = R.string.error_generic)
+                        }
+                    },
+                )
+            } finally {
+                inviteInFlight.set(false)
+            }
         }
     }
 
@@ -612,14 +685,19 @@ class WorkersGroupsViewModel @Inject constructor(
     fun removeMember(targetUid: String) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            farmRepository.removeMember(
-                farmId = farmId,
-                targetUid = targetUid,
-                actorRole = session.currentRole,
-            ).onFailure { err ->
-                val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                _uiState.update { it.copy(messageRes = res) }
+            try {
+                farmRepository.removeMember(
+                    farmId = farmId,
+                    targetUid = targetUid,
+                    actorRole = session.currentRole,
+                ).onFailure { err ->
+                    val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
+                    _uiState.update { it.copy(messageRes = res) }
+                }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }
@@ -775,5 +853,6 @@ class WorkersGroupsViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "WorkersGroupsVM"
+        const val MAX_WAGE_RUPEES: Long = 99_999L
     }
 }

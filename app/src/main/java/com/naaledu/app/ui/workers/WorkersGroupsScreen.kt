@@ -732,6 +732,9 @@ fun WorkersGroupsScreen(
                             text = stringResource(R.string.settings_language),
                             style = MaterialTheme.typography.titleMedium,
                             color = NaaleduColors.InkPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
                         )
                         LanguagePill(
                             language = language,
@@ -781,7 +784,10 @@ fun WorkersGroupsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSettingsDialog = false }) {
+                TextButton(
+                    onClick = { showSettingsDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                ) {
                     Text(stringResource(R.string.common_close))
                 }
             },

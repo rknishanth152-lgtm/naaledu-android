@@ -13,7 +13,11 @@ object RupeeFormatter {
     /** "₹2,450", "₹225.50", "-₹350". Paise are shown only when non-zero. */
     fun format(paise: Long): String {
         val negative = paise < 0
-        val abs = if (negative) -paise else paise
+        val abs = when {
+            paise == Long.MIN_VALUE -> Long.MAX_VALUE
+            negative -> -paise
+            else -> paise
+        }
         val rupees = abs / 100
         val fraction = abs % 100
         val body = buildString {
@@ -50,9 +54,13 @@ object RupeeFormatter {
         return sb.append(',').append(tail).toString()
     }
 
-    /** Parses keypad digits (whole rupees) into paise; null when empty. */
-    fun rupeesDigitsToPaise(digits: String): Long? =
-        digits.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toLong()?.times(100)
+    /** Parses keypad digits (whole rupees) into paise; null when empty or overflowing Long. */
+    fun rupeesDigitsToPaise(digits: String): Long? {
+        if (digits.isEmpty() || !digits.all(Char::isDigit)) return null
+        val rupees = digits.toLongOrNull() ?: return null
+        if (rupees > Long.MAX_VALUE / 100L) return null
+        return rupees * 100L
+    }
 }
 
 /**

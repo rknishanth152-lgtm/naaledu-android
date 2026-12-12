@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 enum class WorkerProfileTab {
@@ -83,6 +84,7 @@ class WorkerProfileViewModel @Inject constructor(
     private var allAttendance: List<Attendance> = emptyList()
     private var allMoney: List<MoneyEntry> = emptyList()
     private var allSettlements: List<Settlement> = emptyList()
+    private val mutationInFlight = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
@@ -159,23 +161,28 @@ class WorkerProfileViewModel @Inject constructor(
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         val worker = _uiState.value.summary?.worker ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
-            photoRepository.compressPhoto(uri).fold(
-                onSuccess = { bytes ->
-                    photoRepository.uploadWorkerPhoto(farmId, worker.id, worker.photoVersion, bytes).fold(
-                        onSuccess = { _uiState.update { it.copy(isBusy = false) } },
-                        onFailure = { err ->
-                            debugLog("updatePhoto.upload", err)
-                            _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
-                        },
-                    )
-                },
-                onFailure = { err ->
-                    debugLog("updatePhoto.compress", err)
-                    _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
-                },
-            )
+            try {
+                photoRepository.compressPhoto(uri).fold(
+                    onSuccess = { bytes ->
+                        photoRepository.uploadWorkerPhoto(farmId, worker.id, worker.photoVersion, bytes).fold(
+                            onSuccess = { _uiState.update { it.copy(isBusy = false) } },
+                            onFailure = { err ->
+                                debugLog("updatePhoto.upload", err)
+                                _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                            },
+                        )
+                    },
+                    onFailure = { err ->
+                        debugLog("updatePhoto.compress", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
         }
     }
 
@@ -192,22 +199,27 @@ class WorkerProfileViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_name_required) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
-            farmRepository.updateWorker(
-                farmId = farmId,
-                worker = worker,
-                newName = newName.trim(),
-                newGender = newGender,
-                newGroupId = newGroupId,
-                changeValidFrom = effectiveDate,
-            ).fold(
-                onSuccess = { _uiState.update { it.copy(isBusy = false) } },
-                onFailure = { err ->
-                    debugLog("updateWorkerDetails", err)
-                    _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
-                },
-            )
+            try {
+                farmRepository.updateWorker(
+                    farmId = farmId,
+                    worker = worker,
+                    newName = newName.trim(),
+                    newGender = newGender,
+                    newGroupId = newGroupId,
+                    changeValidFrom = effectiveDate,
+                ).fold(
+                    onSuccess = { _uiState.update { it.copy(isBusy = false) } },
+                    onFailure = { err ->
+                        debugLog("updateWorkerDetails", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
         }
     }
 
@@ -219,25 +231,30 @@ class WorkerProfileViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_owner_only) }
             return
         }
-        if (rupees <= 0L) {
-            _uiState.update { it.copy(messageRes = R.string.money_err_zero) }
+        if (rupees !in 1L..MAX_WAGE_RUPEES) {
+            _uiState.update { it.copy(messageRes = if (rupees <= 0L) R.string.money_err_zero else R.string.money_err_max) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
-            farmRepository.setWorkerDailyWage(
-                farmId = farmId,
-                workerId = worker.id,
-                dailyWagePaise = rupees * PAISE_PER_RUPEE,
-                validFrom = validFrom,
-                actorRole = session.currentRole,
-            ).fold(
-                onSuccess = { _uiState.update { it.copy(isBusy = false) } },
-                onFailure = { err ->
-                    debugLog("setDailyWage", err)
-                    _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
-                },
-            )
+            try {
+                farmRepository.setWorkerDailyWage(
+                    farmId = farmId,
+                    workerId = worker.id,
+                    dailyWagePaise = rupees * PAISE_PER_RUPEE,
+                    validFrom = validFrom,
+                    actorRole = session.currentRole,
+                ).fold(
+                    onSuccess = { _uiState.update { it.copy(isBusy = false) } },
+                    onFailure = { err ->
+                        debugLog("setDailyWage", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
         }
     }
 
@@ -245,16 +262,21 @@ class WorkerProfileViewModel @Inject constructor(
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         val worker = _uiState.value.summary?.worker ?: return
+        if (!mutationInFlight.compareAndSet(false, true)) return
         val next = if (worker.status == WorkerStatus.ACTIVE) WorkerStatus.NOT_COMING else WorkerStatus.ACTIVE
         _uiState.update { it.copy(isBusy = true, messageRes = null) }
         viewModelScope.launch {
-            farmRepository.setWorkerStatus(farmId, worker.id, next).fold(
-                onSuccess = { _uiState.update { it.copy(isBusy = false) } },
-                onFailure = { err ->
-                    debugLog("toggleStatus", err)
-                    _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
-                },
-            )
+            try {
+                farmRepository.setWorkerStatus(farmId, worker.id, next).fold(
+                    onSuccess = { _uiState.update { it.copy(isBusy = false) } },
+                    onFailure = { err ->
+                        debugLog("toggleStatus", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
         }
     }
 
@@ -266,17 +288,24 @@ class WorkerProfileViewModel @Inject constructor(
             _uiState.update { it.copy(messageRes = R.string.error_week_locked) }
             return
         }
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            moneyRepository.softDeleteMoneyEntry(farmId, entry.id).fold(
-                onSuccess = {
-                    allMoney = allMoney.map { if (it.id == entry.id) it.copy(deleted = true) else it }
-                    rebuildState(sessionSource.state.value)
-                },
-                onFailure = { err ->
-                    debugLog("softDeleteMoneyEntry", err)
-                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
-                },
-            )
+            try {
+                moneyRepository.softDeleteMoneyEntry(farmId, entry.id).fold(
+                    onSuccess = {
+                        if (observedFarmId == farmId) {
+                            allMoney = allMoney.map { if (it.id == entry.id) it.copy(deleted = true) else it }
+                            rebuildState(sessionSource.state.value)
+                        }
+                    },
+                    onFailure = { err ->
+                        debugLog("softDeleteMoneyEntry", err)
+                        _uiState.update { it.copy(messageRes = errorResFor(err)) }
+                    },
+                )
+            } finally {
+                mutationInFlight.set(false)
+            }
         }
     }
 
@@ -382,5 +411,9 @@ class WorkerProfileViewModel @Inject constructor(
         if (BuildConfig.DEBUG) {
             Log.e("NaaleduProfile", "$action failed: ${err.javaClass.simpleName}: ${err.message}", err)
         }
+    }
+
+    private companion object {
+        const val MAX_WAGE_RUPEES: Long = 99_999L
     }
 }
