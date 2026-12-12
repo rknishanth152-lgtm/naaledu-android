@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "471791706328-vk1rdq7kjk9p2minnnen8l8tapp80cjt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.naaledu.app",
+            "certificate_hash": "a6d0faf70ec73420608c4139009d7e1f923384bc"
+          }
+        },
+        {
           "client_id": "471791706328-t2u76i258nml59j4jrcrm316jhbvl6fm.apps.googleusercontent.com",
           "client_type": 3
         }
