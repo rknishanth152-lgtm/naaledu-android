@@ -5,6 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.naaledu.app.core.datastore.DevicePreferences
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.applyApplicationLocale
+import com.naaledu.app.data.DemoSandbox
+import com.naaledu.app.data.FarmSessionSource
+import com.naaledu.app.data.FarmSessionState
+import com.naaledu.app.domain.repository.AuthRepository
+import com.naaledu.app.ui.common.UndoEvent
+import com.naaledu.app.ui.common.UndoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +21,10 @@ import javax.inject.Inject
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val devicePreferences: DevicePreferences,
+    private val farmSessionSource: FarmSessionSource,
+    private val authRepository: AuthRepository,
+    private val undoManager: UndoManager,
+    private val demoSandbox: DemoSandbox,
 ) : ViewModel() {
 
     val language: StateFlow<AppLanguage> = devicePreferences.language.stateIn(
@@ -23,10 +33,41 @@ class AppViewModel @Inject constructor(
         initialValue = AppLanguage.DEFAULT,
     )
 
+    val session: StateFlow<FarmSessionState> = farmSessionSource.state
+
+    val activeUndo: StateFlow<UndoEvent?> = undoManager.activeEvent
+
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
             devicePreferences.setLanguage(language)
             applyApplicationLocale(language)
+        }
+    }
+
+    fun triggerUndo(event: UndoEvent) {
+        undoManager.dismiss(event.id)
+        viewModelScope.launch {
+            runCatching { event.onUndo() }
+        }
+    }
+
+    fun dismissUndo(eventId: Long) {
+        undoManager.dismiss(eventId)
+    }
+
+    fun clearAccessRevokedNotice() {
+        farmSessionSource.clearAccessRevokedNotice()
+    }
+
+    fun enterDemoMode() {
+        demoSandbox.enter()
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            undoManager.clear()
+            demoSandbox.exit()
+            authRepository.signOut()
         }
     }
 }

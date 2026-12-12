@@ -1,0 +1,672 @@
+rules_version = '2';
+
+// ===============================================================
+// Naaledu (நாளேடு) — Cloud Firestore Security Rules (Spark Plan Only)
+// ===============================================================
+//
+// Assumed Data Model
+// ---------------------------------------------------------------
+// Collection: users/{uid}/memberships/{farmId}
+//   - farmId: string (required, == farmId, immutable)
+//   - farmName: string (required, 1..80 chars)
+//   - role: string (required, 'OWNER' | 'MEMBER', immutable)
+//   - joinedAtEpochMs: int (required, > 0, immutable)
+//
+// Collection: invites/{code}
+//   Document ID: 6-digit numeric code (^[0-9]{6}$)
+//   - code: string (required, == code, 6 digits, immutable)
+//   - farmId: string (required, 1..128 chars, immutable)
+//   - farmName: string (required, 1..80 chars, immutable)
+//   - createdByUid: string (required, == auth.uid on create, immutable)
+//   - createdAtEpochMs: int (required, > 0, immutable)
+//   - expiresAtEpochMs: int (required, <= createdAtEpochMs + 86400000, immutable)
+//   - used: bool (required, false on create -> true on redeem)
+//   - usedByUid: string (optional on update, == auth.uid)
+//   - usedAtEpochMs: int (optional on update, > 0)
+//
+// Collection: farms/{farmId}
+//   - id: string (required, == farmId, immutable)
+//   - name: string (required, 1..80 chars)
+//   - ownerUid: string (required, == auth.uid on create, immutable)
+//   - settleDay: string (required, SUNDAY..SATURDAY)
+//   - createdAtEpochMs: int (required, > 0, immutable)
+//   - lastClosedWeekEnd: string|null (optional, YYYY-MM-DD)
+//
+// Collection: farms/{farmId}/members/{memberUid}
+//   - uid: string (required, == memberUid, immutable)
+//   - farmId: string (required, == farmId, immutable)
+//   - displayName: string (required, 1..60 chars)
+//   - role: string (required, 'OWNER' | 'MEMBER', immutable)
+//   - joinedAtEpochMs: int (required, > 0, immutable)
+//   - lastSyncAtEpochMs: int (optional, > 0)
+//   - inviteCode: string (optional, 6 digits, immutable)
+//
+// Collection: farms/{farmId}/groups/{groupId}
+//   - id: string (required, == groupId, immutable)
+//   - farmId: string (required, == farmId, immutable)
+//   - name: string (required, 1..60 chars)
+//   - color: string (required, VIOLET|TEAL|ORCHID|BRONZE|UMBER|SLATE)
+//   - active: bool (required)
+//
+// Collection: farms/{farmId}/groupWages/{wageId} (append-only, Owner-only)
+//   - id: string (required, == wageId)
+//   - farmId: string (required, == farmId)
+//   - groupId: string (required, 1..128 chars)
+//   - menWagePaise: int (required, 1..10000000)
+//   - womenWagePaise: int (required, 1..10000000)
+//   - validFrom: string (required, YYYY-MM-DD)
+//
+// Collection: farms/{farmId}/workers/{workerId}
+//   - id: string (required, == workerId, immutable)
+//   - farmId: string (required, == farmId, immutable)
+//   - name: string (required, 1..80 chars)
+//   - gender: string (required, MAN|WOMAN)
+//   - groupId: string (required, 1..128 chars)
+//   - specialWagePaise: int|null (optional/nullable, Owner-only to set/change, 1..10000000)
+//   - status: string (required, ACTIVE|NOT_COMING)
+//   - photoVersion: int (required, 0..100000)
+//
+// Collection: farms/{farmId}/workerGroupHistory/{historyId} (append-only)
+//   - farmId: string (required, == farmId)
+//   - workerId: string (required, 1..128 chars)
+//   - groupId: string (required, 1..128 chars)
+//   - gender: string (required, MAN|WOMAN)
+//   - validFrom: string (required, YYYY-MM-DD)
+//
+// Collection: farms/{farmId}/workerPhotos/{workerId} (Spark-only Blob <= 65,536 bytes)
+//   - farmId: string (required, == farmId, immutable)
+//   - workerId: string (required, == workerId, immutable)
+//   - version: int (required, 1..100000)
+//   - photoBytes: bytes (required, 1..65536 bytes)
+//   - updatedAtEpochMs: int (required, > 0)
+//
+// Collection: farms/{farmId}/attendance/{docId}
+//   Document ID: {YYYY-MM-DD}_{workerId}
+//   - farmId: string (required, == farmId, immutable)
+//   - workerId: string (required, 1..128 chars, immutable)
+//   - date: string (required, YYYY-MM-DD, immutable)
+//   - marks: map<uid, { mark: PRESENT|HALF|ABSENT, atEpochMs: int }> (per-member non-destructive)
+//   - resolution: { mark: PRESENT|HALF|ABSENT, resolvedByUid: string, resolvedAtEpochMs: int } (optional)
+//
+// Collection: farms/{farmId}/attendanceConflicts/{conflictId} (append-only audit log)
+//   - id, farmId, workerId, date, markA, byA, markB, byB, resolvedMark, resolvedBy, resolvedAtEpochMs
+//
+// Collection: farms/{farmId}/moneyEntries/{entryId} (append-only; soft-delete deleted=true)
+//   - id, farmId, workerId, date, type (EXTRA|CUT|ADVANCE), amountPaise (1..9999900),
+//     reason (nullable enum), note (nullable 0..200 chars), addedByUid, addedAtEpochMs, deleted (bool)
+//
+// Collection: farms/{farmId}/settlements/{settlementId}
+//   Document ID: {weekStart}_{weekEnd}_{workerId}
+//   State machine: NEW -> PAID -> (Owner) VOIDED -> PAID (never PAID -> PAID)
+//   - id, farmId, workerId, weekStart, weekEnd, wagesPaise, extrasPaise, cutsPaise,
+//     advancesPaise, carriedInPaise, adjustmentPaise, paidAmountPaise, carriedOutPaise,
+//     status (NEW|PAID|VOIDED), paymentMode ('CASH'), paidByUid, paidAtEpochMs
+//
+// Collection: farms/{farmId}/workerLocks/{workerId}
+//   - farmId: string (required, == farmId, immutable)
+//   - workerId: string (required, == workerId, immutable)
+//   - lockedDates: map<YYYY-MM-DD, settlementId> (members may add; ONLY Owner may remove)
+//   - updatedAtEpochMs: int (required, > 0)
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------------
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function memberPath(farmId, uid) {
+      return /databases/$(database)/documents/farms/$(farmId)/members/$(uid);
+    }
+
+    function isFarmMember(farmId) {
+      return isAuthenticated() && exists(memberPath(farmId, request.auth.uid));
+    }
+
+    function isFarmOwner(farmId) {
+      return isFarmMember(farmId) &&
+        get(memberPath(farmId, request.auth.uid)).data.role == 'OWNER';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isSixDigitCode(val) {
+      return val is string && val.matches('^[0-9]{6}$');
+    }
+
+    function isValidDayOfWeek(val) {
+      return val in ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+    }
+
+    function isValidMarkValue(val) {
+      return val in ['PRESENT', 'HALF', 'ABSENT'];
+    }
+
+    function isValidMemberMark(entry) {
+      return entry is map &&
+        entry.keys().hasOnly(['mark', 'atEpochMs']) &&
+        entry.keys().hasAll(['mark', 'atEpochMs']) &&
+        isValidMarkValue(entry.mark) &&
+        entry.atEpochMs is int &&
+        entry.atEpochMs > 0;
+    }
+
+    function isValidResolution(res) {
+      return res is map &&
+        res.keys().hasOnly(['mark', 'resolvedByUid', 'resolvedAtEpochMs']) &&
+        res.keys().hasAll(['mark', 'resolvedByUid', 'resolvedAtEpochMs']) &&
+        isValidMarkValue(res.mark) &&
+        res.resolvedByUid == request.auth.uid &&
+        res.resolvedAtEpochMs is int &&
+        res.resolvedAtEpochMs > 0;
+    }
+
+    function isWorkerDateLocked(farmId, workerId, dateStr) {
+      let lockRef = /databases/$(database)/documents/farms/$(farmId)/workerLocks/$(workerId);
+      return exists(lockRef) &&
+        ('lockedDates' in get(lockRef).data) &&
+        (dateStr in get(lockRef).data.lockedDates);
+    }
+
+    function isValidRedeemableInvite(code, farmId) {
+      let invRef = /databases/$(database)/documents/invites/$(code);
+      return isSixDigitCode(code) &&
+        exists(invRef) &&
+        get(invRef).data.farmId == farmId &&
+        get(invRef).data.used == false &&
+        get(invRef).data.expiresAtEpochMs > request.time.toMillis() &&
+        getAfter(invRef).data.used == true &&
+        getAfter(invRef).data.usedByUid == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------------
+    // Domain Validators (called in BOTH create and update)
+    // ---------------------------------------------------------------
+
+    function isValidMembership(farmId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['farmId', 'farmName', 'role', 'joinedAtEpochMs']) &&
+        hasRequiredFields(['farmId', 'farmName', 'role', 'joinedAtEpochMs']) &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.farmName, 80) &&
+        d.role in ['OWNER', 'MEMBER'] &&
+        d.joinedAtEpochMs is int && d.joinedAtEpochMs > 0;
+    }
+
+    function isValidInviteCreate(code) {
+      let d = request.resource.data;
+      return isSixDigitCode(code) &&
+        hasOnlyAllowedFields(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs', 'used']) &&
+        hasRequiredFields(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs', 'used']) &&
+        d.code == code &&
+        isNonEmptyString(d.farmId, 128) &&
+        isNonEmptyString(d.farmName, 80) &&
+        d.createdByUid == request.auth.uid &&
+        d.createdAtEpochMs is int && d.createdAtEpochMs > 0 &&
+        d.expiresAtEpochMs is int &&
+        d.expiresAtEpochMs > d.createdAtEpochMs &&
+        d.expiresAtEpochMs <= d.createdAtEpochMs + 86400000 &&
+        d.used == false;
+    }
+
+    function isValidInviteRedeem() {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs', 'used', 'usedByUid', 'usedAtEpochMs']) &&
+        hasRequiredFields(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs', 'used', 'usedByUid', 'usedAtEpochMs']) &&
+        areImmutableFieldsUnchanged(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs']) &&
+        resource.data.used == false &&
+        resource.data.expiresAtEpochMs > request.time.toMillis() &&
+        d.used == true &&
+        d.usedByUid == request.auth.uid &&
+        d.usedAtEpochMs is int && d.usedAtEpochMs > 0;
+    }
+
+    function isValidFarm(farmId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'name', 'ownerUid', 'settleDay', 'createdAtEpochMs', 'lastClosedWeekEnd']) &&
+        hasRequiredFields(['id', 'name', 'ownerUid', 'settleDay', 'createdAtEpochMs']) &&
+        d.id == farmId &&
+        isNonEmptyString(d.name, 80) &&
+        isNonEmptyString(d.ownerUid, 128) &&
+        isValidDayOfWeek(d.settleDay) &&
+        d.createdAtEpochMs is int && d.createdAtEpochMs > 0 &&
+        (!('lastClosedWeekEnd' in d) || d.lastClosedWeekEnd == null || isIsoDate(d.lastClosedWeekEnd));
+    }
+
+    function isValidMember(farmId, memberUid) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['uid', 'farmId', 'displayName', 'role', 'joinedAtEpochMs', 'lastSyncAtEpochMs', 'inviteCode']) &&
+        hasRequiredFields(['uid', 'farmId', 'displayName', 'role', 'joinedAtEpochMs']) &&
+        d.uid == memberUid &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.displayName, 60) &&
+        d.role in ['OWNER', 'MEMBER'] &&
+        d.joinedAtEpochMs is int && d.joinedAtEpochMs > 0 &&
+        (!('lastSyncAtEpochMs' in d) || d.lastSyncAtEpochMs == null || (d.lastSyncAtEpochMs is int && d.lastSyncAtEpochMs > 0)) &&
+        (!('inviteCode' in d) || d.inviteCode == null || isSixDigitCode(d.inviteCode));
+    }
+
+    function isValidGroup(farmId, groupId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'farmId', 'name', 'color', 'active']) &&
+        hasRequiredFields(['id', 'farmId', 'name', 'color', 'active']) &&
+        d.id == groupId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.name, 60) &&
+        d.color in ['VIOLET', 'TEAL', 'ORCHID', 'BRONZE', 'UMBER', 'SLATE'] &&
+        d.active is bool;
+    }
+
+    function isValidGroupWage(farmId, wageId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'farmId', 'groupId', 'menWagePaise', 'womenWagePaise', 'validFrom']) &&
+        hasRequiredFields(['id', 'farmId', 'groupId', 'menWagePaise', 'womenWagePaise', 'validFrom']) &&
+        d.id == wageId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.groupId, 128) &&
+        d.menWagePaise is int && d.menWagePaise > 0 && d.menWagePaise <= 10000000 &&
+        d.womenWagePaise is int && d.womenWagePaise > 0 && d.womenWagePaise <= 10000000 &&
+        isIsoDate(d.validFrom);
+    }
+
+    function isValidWorker(farmId, workerId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'farmId', 'name', 'gender', 'groupId', 'specialWagePaise', 'status', 'photoVersion']) &&
+        hasRequiredFields(['id', 'farmId', 'name', 'gender', 'groupId', 'status', 'photoVersion']) &&
+        d.id == workerId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.name, 80) &&
+        d.gender in ['MAN', 'WOMAN'] &&
+        isNonEmptyString(d.groupId, 128) &&
+        (!('specialWagePaise' in d) || d.specialWagePaise == null || (d.specialWagePaise is int && d.specialWagePaise > 0 && d.specialWagePaise <= 10000000)) &&
+        d.status in ['ACTIVE', 'NOT_COMING'] &&
+        d.photoVersion is int && d.photoVersion >= 0 && d.photoVersion <= 100000;
+    }
+
+    function isValidWorkerGroupHistory(farmId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['farmId', 'workerId', 'groupId', 'gender', 'validFrom']) &&
+        hasRequiredFields(['farmId', 'workerId', 'groupId', 'gender', 'validFrom']) &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.workerId, 128) &&
+        isNonEmptyString(d.groupId, 128) &&
+        d.gender in ['MAN', 'WOMAN'] &&
+        isIsoDate(d.validFrom);
+    }
+
+    function isValidWorkerPhoto(farmId, workerId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['farmId', 'workerId', 'version', 'photoBytes', 'updatedAtEpochMs']) &&
+        hasRequiredFields(['farmId', 'workerId', 'version', 'photoBytes', 'updatedAtEpochMs']) &&
+        d.farmId == farmId &&
+        d.workerId == workerId &&
+        d.version is int && d.version >= 1 && d.version <= 100000 &&
+        d.photoBytes is bytes && d.photoBytes.size() > 0 && d.photoBytes.size() <= 65536 &&
+        d.updatedAtEpochMs is int && d.updatedAtEpochMs > 0;
+    }
+
+    function isValidAttendanceDoc(farmId, docId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['farmId', 'workerId', 'date', 'marks', 'resolution']) &&
+        hasRequiredFields(['farmId', 'workerId', 'date', 'marks']) &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.workerId, 128) &&
+        isIsoDate(d.date) &&
+        docId == d.date + '_' + d.workerId &&
+        d.marks is map && d.marks.size() <= 30;
+    }
+
+    function isValidAttendanceConflict(farmId, conflictId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'farmId', 'workerId', 'date', 'markA', 'byA', 'markB', 'byB', 'resolvedMark', 'resolvedBy', 'resolvedAtEpochMs']) &&
+        hasRequiredFields(['id', 'farmId', 'workerId', 'date', 'markA', 'byA', 'markB', 'byB', 'resolvedMark', 'resolvedBy', 'resolvedAtEpochMs']) &&
+        d.id == conflictId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.workerId, 128) &&
+        isIsoDate(d.date) &&
+        isValidMarkValue(d.markA) &&
+        isNonEmptyString(d.byA, 128) &&
+        isValidMarkValue(d.markB) &&
+        isNonEmptyString(d.byB, 128) &&
+        isValidMarkValue(d.resolvedMark) &&
+        d.resolvedBy == request.auth.uid &&
+        d.resolvedAtEpochMs is int && d.resolvedAtEpochMs > 0;
+    }
+
+    function isValidMoneyEntry(farmId, entryId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['id', 'farmId', 'workerId', 'date', 'type', 'amountPaise', 'reason', 'note', 'addedByUid', 'addedAtEpochMs', 'deleted']) &&
+        hasRequiredFields(['id', 'farmId', 'workerId', 'date', 'type', 'amountPaise', 'addedByUid', 'addedAtEpochMs', 'deleted']) &&
+        d.id == entryId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.workerId, 128) &&
+        isIsoDate(d.date) &&
+        d.type in ['EXTRA', 'CUT', 'ADVANCE'] &&
+        d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9999900 &&
+        (!('reason' in d) || d.reason == null || d.reason in ['OVERTIME', 'BONUS', 'TEA_FOOD', 'CAME_LATE', 'LEFT_EARLY', 'DAMAGE', 'FAMILY_NEED', 'MEDICAL', 'OTHER']) &&
+        (!('note' in d) || d.note == null || (d.note is string && d.note.size() <= 200)) &&
+        isNonEmptyString(d.addedByUid, 128) &&
+        d.addedAtEpochMs is int && d.addedAtEpochMs > 0 &&
+        d.deleted is bool;
+    }
+
+    function isValidSettlement(farmId, settlementId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields([
+          'id', 'farmId', 'workerId', 'weekStart', 'weekEnd',
+          'wagesPaise', 'extrasPaise', 'cutsPaise', 'advancesPaise',
+          'carriedInPaise', 'adjustmentPaise', 'paidAmountPaise', 'carriedOutPaise',
+          'status', 'paymentMode', 'paidByUid', 'paidAtEpochMs'
+        ]) &&
+        hasRequiredFields([
+          'id', 'farmId', 'workerId', 'weekStart', 'weekEnd',
+          'wagesPaise', 'extrasPaise', 'cutsPaise', 'advancesPaise',
+          'carriedInPaise', 'adjustmentPaise', 'paidAmountPaise', 'carriedOutPaise',
+          'status', 'paymentMode'
+        ]) &&
+        d.id == settlementId &&
+        d.farmId == farmId &&
+        isNonEmptyString(d.workerId, 128) &&
+        isIsoDate(d.weekStart) &&
+        isIsoDate(d.weekEnd) &&
+        settlementId == d.weekStart + '_' + d.weekEnd + '_' + d.workerId &&
+        d.wagesPaise is int && d.wagesPaise >= 0 &&
+        d.extrasPaise is int && d.extrasPaise >= 0 &&
+        d.cutsPaise is int && d.cutsPaise >= 0 &&
+        d.advancesPaise is int && d.advancesPaise >= 0 &&
+        d.carriedInPaise is int && d.carriedInPaise >= 0 &&
+        d.adjustmentPaise is int &&
+        d.paidAmountPaise is int && d.paidAmountPaise >= 0 &&
+        d.carriedOutPaise is int && d.carriedOutPaise >= 0 &&
+        d.status in ['NEW', 'PAID', 'VOIDED'] &&
+        d.paymentMode == 'CASH' &&
+        (!('paidByUid' in d) || d.paidByUid == null || isNonEmptyString(d.paidByUid, 128)) &&
+        (!('paidAtEpochMs' in d) || d.paidAtEpochMs == null || (d.paidAtEpochMs is int && d.paidAtEpochMs > 0));
+    }
+
+    function isValidWorkerLock(farmId, workerId) {
+      let d = request.resource.data;
+      return hasOnlyAllowedFields(['farmId', 'workerId', 'lockedDates', 'updatedAtEpochMs']) &&
+        hasRequiredFields(['farmId', 'workerId', 'lockedDates', 'updatedAtEpochMs']) &&
+        d.farmId == farmId &&
+        d.workerId == workerId &&
+        d.lockedDates is map && d.lockedDates.size() <= 400 &&
+        d.updatedAtEpochMs is int && d.updatedAtEpochMs > 0;
+    }
+
+    // ---------------------------------------------------------------
+    // User Memberships (private per-user farm switcher index)
+    // ---------------------------------------------------------------
+
+    match /users/{uid}/memberships/{farmId} {
+      allow read: if isUser(uid);
+
+      allow create: if isUser(uid) &&
+        isValidMembership(farmId) &&
+        getAfter(memberPath(farmId, uid)).data.role == request.resource.data.role;
+
+      allow update: if isUser(uid) &&
+        isValidMembership(farmId) &&
+        areImmutableFieldsUnchanged(['farmId', 'role', 'joinedAtEpochMs']);
+
+      allow delete: if isUser(uid) || isFarmOwner(farmId);
+    }
+
+    // ---------------------------------------------------------------
+    // 24-Hour Family Invites (exact-code get only; no listing)
+    // ---------------------------------------------------------------
+
+    match /invites/{code} {
+      allow get: if isAuthenticated() && isSixDigitCode(code);
+      allow list: if false;
+
+      allow create: if isValidInviteCreate(code) &&
+        isFarmMember(request.resource.data.farmId);
+
+      allow update: if isAuthenticated() &&
+        isValidInviteRedeem() &&
+        getAfter(memberPath(resource.data.farmId, request.auth.uid)).data.role == 'MEMBER';
+
+      allow delete: if isFarmOwner(resource.data.farmId);
+    }
+
+    // ---------------------------------------------------------------
+    // Farm Boundary & Subcollections (strict farmId isolation)
+    // ---------------------------------------------------------------
+
+    match /farms/{farmId} {
+      allow read: if isFarmMember(farmId);
+
+      allow create: if isAuthenticated() &&
+        isValidFarm(farmId) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        getAfter(memberPath(farmId, request.auth.uid)).data.role == 'OWNER';
+
+      allow update: if isFarmMember(farmId) &&
+        isValidFarm(farmId) &&
+        areImmutableFieldsUnchanged(['id', 'ownerUid', 'createdAtEpochMs']) &&
+        (
+          isFarmOwner(farmId) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastClosedWeekEnd'])
+        );
+
+      allow delete: if false;
+
+      // Members (Owner on new farm creation, OR strictly MEMBER via valid 24h invite)
+      match /members/{memberUid} {
+        allow read: if isFarmMember(farmId);
+
+        allow create: if isUser(memberUid) &&
+          isValidMember(farmId, memberUid) &&
+          (
+            (
+              request.resource.data.role == 'OWNER' &&
+              !exists(/databases/$(database)/documents/farms/$(farmId)) &&
+              getAfter(/databases/$(database)/documents/farms/$(farmId)).data.ownerUid == request.auth.uid
+            ) ||
+            (
+              request.resource.data.role == 'MEMBER' &&
+              ('inviteCode' in request.resource.data) &&
+              isValidRedeemableInvite(request.resource.data.inviteCode, farmId)
+            )
+          );
+
+        allow update: if isFarmMember(farmId) &&
+          isUser(memberUid) &&
+          isValidMember(farmId, memberUid) &&
+          areImmutableFieldsUnchanged(['uid', 'farmId', 'role', 'joinedAtEpochMs', 'inviteCode']);
+
+        allow delete: if isFarmOwner(farmId) &&
+          memberUid != request.auth.uid &&
+          resource.data.role != 'OWNER';
+      }
+
+      // Groups (Owner-only write)
+      match /groups/{groupId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmOwner(farmId) && isValidGroup(farmId, groupId);
+        allow update: if isFarmOwner(farmId) &&
+          isValidGroup(farmId, groupId) &&
+          areImmutableFieldsUnchanged(['id', 'farmId']);
+        allow delete: if false;
+      }
+
+      // Group Wages (append-only, Owner-only)
+      match /groupWages/{wageId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmOwner(farmId) && isValidGroupWage(farmId, wageId);
+        allow update, delete: if false;
+      }
+
+      // Workers (specialWagePaise and delete strictly Owner-only)
+      match /workers/{workerId} {
+        allow read: if isFarmMember(farmId);
+
+        allow create: if isFarmMember(farmId) &&
+          isValidWorker(farmId, workerId) &&
+          (!('specialWagePaise' in request.resource.data) || request.resource.data.specialWagePaise == null || isFarmOwner(farmId));
+
+        allow update: if isFarmMember(farmId) &&
+          isValidWorker(farmId, workerId) &&
+          areImmutableFieldsUnchanged(['id', 'farmId']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['specialWagePaise']) ||
+            isFarmOwner(farmId)
+          );
+
+        allow delete: if isFarmOwner(farmId);
+      }
+
+      // Worker Group History (append-only)
+      match /workerGroupHistory/{historyId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmMember(farmId) && isValidWorkerGroupHistory(farmId);
+        allow update, delete: if false;
+      }
+
+      // Worker Photos (Spark-only Firestore Blob <= 65,536 bytes; NO Cloud Storage)
+      match /workerPhotos/{workerId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmMember(farmId) && isValidWorkerPhoto(farmId, workerId);
+        allow update: if isFarmMember(farmId) &&
+          isValidWorkerPhoto(farmId, workerId) &&
+          areImmutableFieldsUnchanged(['farmId', 'workerId']);
+        allow delete: if isFarmOwner(farmId);
+      }
+
+      // Attendance (non-destructive per-member marks.{uid} + conflict resolution; respects workerLocks)
+      match /attendance/{docId} {
+        allow read: if isFarmMember(farmId);
+
+        allow create: if isFarmMember(farmId) &&
+          isValidAttendanceDoc(farmId, docId) &&
+          !isWorkerDateLocked(farmId, request.resource.data.workerId, request.resource.data.date) &&
+          request.resource.data.marks.keys().hasOnly([request.auth.uid]) &&
+          isValidMemberMark(request.resource.data.marks[request.auth.uid]) &&
+          !('resolution' in request.resource.data);
+
+        allow update: if isFarmMember(farmId) &&
+          isValidAttendanceDoc(farmId, docId) &&
+          areImmutableFieldsUnchanged(['farmId', 'workerId', 'date']) &&
+          !isWorkerDateLocked(farmId, resource.data.workerId, resource.data.date) &&
+          (
+            (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resolution']) &&
+              request.resource.data.marks.diff(resource.data.marks).affectedKeys().hasOnly([request.auth.uid]) &&
+              (request.auth.uid in request.resource.data.marks) &&
+              isValidMemberMark(request.resource.data.marks[request.auth.uid])
+            ) ||
+            (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['marks']) &&
+              ('resolution' in request.resource.data) &&
+              isValidResolution(request.resource.data.resolution)
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Attendance Conflicts Audit Log (append-only)
+      match /attendanceConflicts/{conflictId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmMember(farmId) && isValidAttendanceConflict(farmId, conflictId);
+        allow update, delete: if false;
+      }
+
+      // Money Entries (append-only; soft-delete deleted=true; respects workerLocks)
+      match /moneyEntries/{entryId} {
+        allow read: if isFarmMember(farmId);
+
+        allow create: if isFarmMember(farmId) &&
+          isValidMoneyEntry(farmId, entryId) &&
+          request.resource.data.addedByUid == request.auth.uid &&
+          request.resource.data.deleted == false &&
+          !isWorkerDateLocked(farmId, request.resource.data.workerId, request.resource.data.date);
+
+        allow update: if isFarmMember(farmId) &&
+          isValidMoneyEntry(farmId, entryId) &&
+          resource.data.deleted == false &&
+          request.resource.data.deleted == true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted']) &&
+          !isWorkerDateLocked(farmId, resource.data.workerId, resource.data.date);
+
+        allow delete: if false;
+      }
+
+      // Settlements (deterministic {weekStart}_{weekEnd}_{workerId}; NEW->PAID->(Owner)VOIDED->PAID)
+      match /settlements/{settlementId} {
+        allow read: if isFarmMember(farmId);
+
+        allow create: if isFarmMember(farmId) &&
+          isValidSettlement(farmId, settlementId) &&
+          request.resource.data.status in ['NEW', 'PAID'] &&
+          (request.resource.data.status != 'PAID' || request.resource.data.paidByUid == request.auth.uid);
+
+        allow update: if isFarmMember(farmId) &&
+          isValidSettlement(farmId, settlementId) &&
+          areImmutableFieldsUnchanged(['id', 'farmId', 'workerId', 'weekStart', 'weekEnd']) &&
+          (
+            (
+              resource.data.status in ['NEW', 'VOIDED'] &&
+              request.resource.data.status == 'PAID' &&
+              request.resource.data.paidByUid == request.auth.uid
+            ) ||
+            (
+              resource.data.status == 'PAID' &&
+              request.resource.data.status == 'VOIDED' &&
+              isFarmOwner(farmId) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Worker Locks (members add paid dates; ONLY Owner removes dates on Un-mark Paid)
+      match /workerLocks/{workerId} {
+        allow read: if isFarmMember(farmId);
+        allow create: if isFarmMember(farmId) && isValidWorkerLock(farmId, workerId);
+        allow update: if isFarmMember(farmId) &&
+          isValidWorkerLock(farmId, workerId) &&
+          areImmutableFieldsUnchanged(['farmId', 'workerId']) &&
+          (
+            request.resource.data.lockedDates.keys().hasAll(resource.data.lockedDates.keys()) ||
+            isFarmOwner(farmId)
+          );
+        allow delete: if false;
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

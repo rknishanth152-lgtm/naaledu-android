@@ -1,0 +1,360 @@
+package com.naaledu.app.ui.money
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.naaledu.app.R
+import com.naaledu.app.core.i18n.RupeeFormatter
+import com.naaledu.app.data.FarmSessionSource
+import com.naaledu.app.data.FarmSessionState
+import com.naaledu.app.domain.engine.ConflictResolver
+import com.naaledu.app.domain.engine.MoneyEntryDraft
+import com.naaledu.app.domain.engine.SettlementLocks
+import com.naaledu.app.domain.model.AttendanceMark
+import com.naaledu.app.domain.model.GroupColor
+import com.naaledu.app.domain.model.MoneyEntry
+import com.naaledu.app.domain.model.MoneyReason
+import com.naaledu.app.domain.model.MoneyType
+import com.naaledu.app.domain.model.Worker
+import com.naaledu.app.domain.repository.MoneyAndSettlementRepository
+import com.naaledu.app.ui.common.UndoManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlin.math.max
+
+data class MoneyWorkerChoice(
+    val worker: Worker,
+    val groupColor: GroupColor,
+    val groupName: String,
+    val photoFile: File?,
+)
+
+data class DuplicateMoneyPrompt(
+    val existing: MoneyEntry,
+    val addedByName: String,
+    val minutesAgo: Long,
+)
+
+data class MoneyUiState(
+    val workers: List<MoneyWorkerChoice> = emptyList(),
+    val selectedWorker: MoneyWorkerChoice? = null,
+    val weekDates: List<LocalDate> = emptyList(),
+    val selectedDate: LocalDate = LocalDate.now(),
+    val today: LocalDate = LocalDate.now(),
+    val selectedType: MoneyType = MoneyType.EXTRA,
+    val amountDigits: String = "",
+    val selectedReason: MoneyReason? = null,
+    val note: String = "",
+    val isWorkerAbsentOnDate: Boolean = false,
+    val isWorkerLockedOnDate: Boolean = false,
+    val duplicatePrompt: DuplicateMoneyPrompt? = null,
+    @StringRes val errorRes: Int? = null,
+    val isSaving: Boolean = false,
+) {
+    val amountPaise: Long get() = RupeeFormatter.rupeesDigitsToPaise(amountDigits) ?: 0L
+    val showAbsentNotice: Boolean
+        get() = selectedWorker != null &&
+            isWorkerAbsentOnDate &&
+            (selectedType == MoneyType.EXTRA || selectedType == MoneyType.CUT)
+    val availableReasons: List<MoneyReason> get() = MoneyReason.choicesFor(selectedType)
+}
+
+@HiltViewModel
+class MoneyViewModel @Inject constructor(
+    private val sessionSource: FarmSessionSource,
+    private val moneyRepository: MoneyAndSettlementRepository,
+    private val undoManager: UndoManager,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(MoneyUiState())
+    val uiState: StateFlow<MoneyUiState> = _uiState.asStateFlow()
+
+    private var selectedWorkerId: String? = null
+    private var initializedKey: String? = null
+
+    init {
+        viewModelScope.launch {
+            sessionSource.state.collect { session ->
+                rebuildState(session)
+            }
+        }
+    }
+
+    fun initialize(preselectedWorkerId: String?, initialDateIso: String?) {
+        val key = "${preselectedWorkerId.orEmpty()}_${initialDateIso.orEmpty()}"
+        if (initializedKey == key) return
+        initializedKey = key
+
+        val session = sessionSource.state.value
+        selectedWorkerId = preselectedWorkerId
+        val requestedDate = initialDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val safeDate = when {
+            requestedDate == null -> session.today
+            requestedDate.isAfter(session.today) -> session.today
+            else -> requestedDate
+        }
+        _uiState.update {
+            it.copy(
+                selectedDate = safeDate,
+                amountDigits = "",
+                selectedReason = null,
+                note = "",
+                duplicatePrompt = null,
+                errorRes = null,
+            )
+        }
+        rebuildState(session)
+    }
+
+    fun selectWorker(workerId: String) {
+        selectedWorkerId = workerId
+        _uiState.update { it.copy(errorRes = null, duplicatePrompt = null) }
+        rebuildState(sessionSource.state.value)
+    }
+
+    fun clearWorkerSelection() {
+        selectedWorkerId = null
+        _uiState.update { it.copy(selectedWorker = null, errorRes = null, duplicatePrompt = null) }
+    }
+
+    fun selectDate(date: LocalDate) {
+        val today = sessionSource.state.value.today
+        if (date.isAfter(today)) return
+        _uiState.update { it.copy(selectedDate = date, errorRes = null, duplicatePrompt = null) }
+        rebuildState(sessionSource.state.value)
+    }
+
+    fun selectType(type: MoneyType) {
+        val validReasons = MoneyReason.choicesFor(type)
+        _uiState.update { current ->
+            current.copy(
+                selectedType = type,
+                selectedReason = current.selectedReason?.takeIf { it in validReasons },
+                errorRes = null,
+                duplicatePrompt = null,
+            )
+        }
+    }
+
+    /** Appends a single digit (0..9) blocking > ₹99,999 (5 digits). Returns false if rejected. */
+    fun onDigit(digit: Int): Boolean {
+        if (digit !in 0..9) return false
+        val current = _uiState.value.amountDigits
+        if (current.isEmpty() && digit == 0) {
+            return false
+        }
+        if (current.length >= MAX_DIGITS) {
+            _uiState.update { it.copy(errorRes = R.string.money_err_max) }
+            return false
+        }
+        _uiState.update { it.copy(amountDigits = current + digit, errorRes = null) }
+        return true
+    }
+
+    fun onQuickAmount(rupees: Int) {
+        val clamped = rupees.coerceIn(1, MAX_RUPEES)
+        _uiState.update { it.copy(amountDigits = clamped.toString(), errorRes = null) }
+    }
+
+    fun onBackspace() {
+        _uiState.update { current ->
+            val next = if (current.amountDigits.isNotEmpty()) current.amountDigits.dropLast(1) else ""
+            current.copy(amountDigits = next, errorRes = null)
+        }
+    }
+
+    fun onClear() {
+        _uiState.update { it.copy(amountDigits = "", errorRes = null) }
+    }
+
+    fun selectReason(reason: MoneyReason) {
+        _uiState.update { current ->
+            val toggled = if (current.selectedReason == reason) null else reason
+            current.copy(selectedReason = toggled)
+        }
+    }
+
+    fun updateNote(value: String) {
+        _uiState.update { it.copy(note = value.take(200)) }
+    }
+
+    fun dismissDuplicatePrompt() {
+        _uiState.update { it.copy(duplicatePrompt = null) }
+    }
+
+    /** Returns false if local validation rejected the save (caller can trigger reject haptic). */
+    fun attemptSave(onSaved: () -> Unit): Boolean {
+        val state = _uiState.value
+        val session = sessionSource.state.value
+        val worker = state.selectedWorker?.worker
+        if (worker == null) {
+            _uiState.update { it.copy(errorRes = R.string.money_err_pick_worker) }
+            return false
+        }
+        if (state.isWorkerLockedOnDate) {
+            _uiState.update { it.copy(errorRes = R.string.error_week_locked) }
+            return false
+        }
+        val paise = state.amountPaise
+        if (paise <= 0L) {
+            _uiState.update { it.copy(errorRes = R.string.money_err_zero) }
+            return false
+        }
+        if (paise > MAX_RUPEES * 100L) {
+            _uiState.update { it.copy(errorRes = R.string.money_err_max) }
+            return false
+        }
+
+        val myUid = session.authUser?.uid ?: return false
+        val now = System.currentTimeMillis()
+        val draft = MoneyEntryDraft(
+            workerId = worker.id,
+            date = state.selectedDate,
+            type = state.selectedType,
+            amountPaise = paise,
+            addedByUid = myUid,
+            addedAtEpochMs = now,
+        )
+        val duplicate = moneyRepository.findPossibleDuplicate(draft, session.moneyWindow)
+        if (duplicate != null) {
+            val mins = max(1L, (now - duplicate.addedAtEpochMs) / 60_000L)
+            _uiState.update {
+                it.copy(
+                    duplicatePrompt = DuplicateMoneyPrompt(
+                        existing = duplicate,
+                        addedByName = session.memberName(duplicate.addedByUid),
+                        minutesAgo = mins,
+                    ),
+                )
+            }
+            return true
+        }
+
+        performSave(onSaved)
+        return true
+    }
+
+    fun confirmSaveDespiteDuplicate(onSaved: () -> Unit) {
+        _uiState.update { it.copy(duplicatePrompt = null) }
+        performSave(onSaved)
+    }
+
+    private fun performSave(onSaved: () -> Unit) {
+        val state = _uiState.value
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        val myUid = session.authUser?.uid ?: return
+        val worker = state.selectedWorker?.worker ?: return
+        if (state.isSaving) return
+
+        val entry = MoneyEntry(
+            id = "",
+            farmId = farmId,
+            workerId = worker.id,
+            date = state.selectedDate,
+            type = state.selectedType,
+            amountPaise = state.amountPaise,
+            reason = state.selectedReason,
+            note = state.note.trim().takeIf { it.isNotEmpty() },
+            addedByUid = myUid,
+            addedAtEpochMs = System.currentTimeMillis(),
+            deleted = false,
+        )
+
+        _uiState.update { it.copy(isSaving = true, errorRes = null) }
+        viewModelScope.launch {
+            moneyRepository.addMoneyEntry(entry).fold(
+                onSuccess = { saved ->
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            amountDigits = "",
+                            selectedReason = null,
+                            note = "",
+                        )
+                    }
+                    undoManager.show(
+                        messageRes = R.string.money_saved,
+                        undoneMessageRes = R.string.money_undo_restored,
+                    ) {
+                        moneyRepository.softDeleteMoneyEntry(farmId, saved.id)
+                    }
+                    onSaved()
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isSaving = false, errorRes = R.string.error_generic) }
+                },
+            )
+        }
+    }
+
+    private fun rebuildState(session: FarmSessionState) {
+        val groupMap = session.groupById
+        val workerChoices = session.activeWorkersOrdered.map { worker ->
+            val group = groupMap[worker.groupId]
+            MoneyWorkerChoice(
+                worker = worker,
+                groupColor = group?.color ?: GroupColor.VIOLET,
+                groupName = group?.name.orEmpty(),
+                photoFile = session.photoFiles[worker.id],
+            )
+        }
+        val selected = selectedWorkerId?.let { id ->
+            workerChoices.firstOrNull { it.worker.id == id }
+                ?: session.workers.firstOrNull { it.id == id }?.let { w ->
+                    val g = groupMap[w.groupId]
+                    MoneyWorkerChoice(w, g?.color ?: GroupColor.VIOLET, g?.name.orEmpty(), session.photoFiles[w.id])
+                }
+        }
+
+        val week = session.currentWeek
+        val allowedDates = week.days.filter { !it.isAfter(session.today) }
+        val currentSelectedDate = _uiState.value.selectedDate.let { d ->
+            when {
+                d in allowedDates -> d
+                allowedDates.isNotEmpty() -> allowedDates.last()
+                else -> session.today
+            }
+        }
+
+        val isAbsent = if (selected != null) {
+            val att = session.attendanceWindow.firstOrNull {
+                it.workerId == selected.worker.id && it.date == currentSelectedDate
+            }
+            val effective = att?.let { ConflictResolver.evaluate(it).effectiveMark } ?: AttendanceMark.ABSENT
+            effective == AttendanceMark.ABSENT
+        } else {
+            false
+        }
+
+        val isLocked = if (selected != null) {
+            SettlementLocks.isLocked(selected.worker.id, currentSelectedDate, session.settlementsWindow)
+        } else {
+            false
+        }
+
+        _uiState.update {
+            it.copy(
+                workers = workerChoices,
+                selectedWorker = selected,
+                weekDates = allowedDates,
+                selectedDate = currentSelectedDate,
+                today = session.today,
+                isWorkerAbsentOnDate = isAbsent,
+                isWorkerLockedOnDate = isLocked,
+            )
+        }
+    }
+
+    companion object {
+        const val MAX_DIGITS = 5
+        const val MAX_RUPEES = 99_999
+    }
+}

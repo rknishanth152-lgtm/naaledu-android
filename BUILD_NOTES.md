@@ -44,3 +44,20 @@ Android Studio and a normal terminal do not need it.
 - The five feature screens, plus the real Home and the Firestore repositories (100 MB persistent cache, 21-day listener window).
 - `firestore.rules`, the rules tests and the emulator gate.
 - `lintDebug`, the Compose UI checks (360dp, fontScale 1.3, `ta`), `assembleDebug` and `assembleRelease`.
+
+## Run 2 (2026-12-11): data layer, Navigation 3, Onboarding + 6 screens, Firestore rules
+
+### Additions & Spark-only verification
+- Added `firebase-appcheck-debug` (`debugImplementation`, managed by Firebase BoM `35.3.0`) via variant-specific `AppCheckProviderFactoryHolder` (`src/debug` -> Debug provider, `src/release` -> Play Integrity provider). Still ZERO `firebase-storage`, ZERO `-ktx`, ZERO `storage.rules`, ZERO Room, ZERO Phone OTP.
+- Added `kotlinx-coroutines-test:1.11.0` (`testImplementation`) for ViewModel unit tests.
+- Enabled `buildFeatures.buildConfig = true` and configured `FileProvider` (`res/xml/file_paths.xml`) for camera photo capture prior to on-device `256x256` `WEBP_LOSSY` (`<= 40 KB` target, `64 KB` hard cap) Firestore `Blob` upload.
+- Added `firebase/firestore.rules`, `firebase/firestore.indexes.json`, and `firebase.json` (Firestore only).
+
+### Evidence
+- `assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL — 51 tests, 0 failures, 0 errors, 0 skipped** (43 Run 1 tests + 8 Run 2 helper & ViewModel tests).
+- Bilingual string parity: **311 EN keys == 311 தமிழ் keys**, 0 missing, 0 `"village"` / `"கிராமம்"` hits, 0 hardcoded `Color(0x...)` in `ui/`.
+- Debug APK assembled at `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Deferred to Run 3
+- Firebase emulator rules test suite (`firebase/rules-tests`) and `firebase emulators:exec` gate.
+- `lintDebug`, Compose UI tests (`360dp`, `fontScale = 1.3f`, `locale = "ta"`), and `assembleRelease`.

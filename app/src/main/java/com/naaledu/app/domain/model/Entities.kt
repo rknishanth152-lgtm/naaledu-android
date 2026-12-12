@@ -55,6 +55,7 @@ data class Farm(
     val ownerUid: String,
     val settleDay: DayOfWeek = DayOfWeek.SATURDAY,
     val createdAtEpochMs: Long,
+    val lastClosedWeekEnd: LocalDate? = null,
 )
 
 /** 2. Member — one person on one farm. Language is per-device (DataStore), not stored here. */
