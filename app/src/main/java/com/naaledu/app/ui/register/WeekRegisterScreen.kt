@@ -1,5 +1,7 @@
 package com.naaledu.app.ui.register
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -54,9 +56,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
 import com.naaledu.app.core.designsystem.topHairline
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.i18n.AppLanguage
@@ -98,6 +102,7 @@ fun WeekRegisterScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberFarmHaptics()
+    val reduceMotion = LocalReducedMotion.current
     val horizontalScroll = rememberScrollState()
 
     Scaffold(
@@ -185,18 +190,27 @@ fun WeekRegisterScreen(
                         Icon(NaaleduIcons.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(stringResource(R.string.reg_last_week), style = MaterialTheme.typography.labelMedium)
                     }
-                    Text(
-                        // Keep each date whole ("12 டிச"); only break around the dash.
-                        text = DateFormatter.weekRange(uiState.week.start, uiState.week.end, language)
+                    AnimatedContent(
+                        targetState = DateFormatter.weekRange(uiState.week.start, uiState.week.end, language)
                             .replace(' ', '\u00A0')
                             .replace("\u00A0–\u00A0", " – "),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = NaaleduColors.InkPrimary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f),
-                    )
+                        transitionSpec = { NaaleduMotion.localeFadeTransform(reduceMotion) },
+                        contentKey = { it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
+                        label = "reg_week_range",
+                    ) { targetRange ->
+                        Text(
+                            // Keep each date whole ("12 டிச"); only break around the dash.
+                            text = targetRange,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = NaaleduColors.InkPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             haptics.segmentTick()

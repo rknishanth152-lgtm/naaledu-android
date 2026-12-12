@@ -1,5 +1,8 @@
 package com.naaledu.app.ui.attendance
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -58,7 +61,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -190,48 +198,60 @@ fun DailyAttendanceScreen(
             }
         },
     ) { innerPadding ->
-        if (uiState.step == AttendanceStep.MARK) {
-            AttendanceStep1Content(
-                uiState = uiState,
-                language = language,
-                gridColumns = gridColumns,
-                reduceMotion = reduceMotion,
-                contentPadding = innerPadding,
-                onPrevDay = {
-                    haptics.segmentTick()
-                    viewModel.prevDay()
-                },
-                onNextDay = {
-                    if (viewModel.nextDay()) haptics.segmentTick() else haptics.reject()
-                },
-                onSameAsLastDay = {
-                    if (viewModel.applySameAsLastWorkingDay()) haptics.confirm() else haptics.reject()
-                },
-                onEveryoneCame = {
-                    haptics.confirm()
-                    viewModel.markEveryoneCame()
-                },
-                onModeChange = { mode ->
-                    haptics.segmentTick()
-                    viewModel.setMode(mode)
-                },
-                onTapWorker = { workerId ->
-                    when (viewModel.tapWorker(workerId)) {
-                        TapWorkerOutcome.MARKED -> haptics.markOn()
-                        TapWorkerOutcome.CLEARED -> haptics.markOff()
-                        TapWorkerOutcome.LOCKED -> haptics.reject()
-                    }
-                },
-            )
-        } else {
-            AttendanceStep2Content(
-                uiState = uiState,
-                contentPadding = innerPadding,
-                onResolveConflict = { item, mark ->
-                    haptics.confirm()
-                    viewModel.resolveConflict(item, mark)
-                },
-            )
+        AnimatedContent(
+            targetState = uiState.step,
+            transitionSpec = {
+                NaaleduMotion.wizardStepTransform(
+                    forward = targetState == AttendanceStep.CHECK,
+                    reduceMotion = reduceMotion,
+                )
+            },
+            contentKey = { it },
+            label = "attendance_step",
+        ) { targetStep ->
+            if (targetStep == AttendanceStep.MARK) {
+                AttendanceStep1Content(
+                    uiState = uiState,
+                    language = language,
+                    gridColumns = gridColumns,
+                    reduceMotion = reduceMotion,
+                    contentPadding = innerPadding,
+                    onPrevDay = {
+                        haptics.segmentTick()
+                        viewModel.prevDay()
+                    },
+                    onNextDay = {
+                        if (viewModel.nextDay()) haptics.segmentTick() else haptics.reject()
+                    },
+                    onSameAsLastDay = {
+                        if (viewModel.applySameAsLastWorkingDay()) haptics.confirm() else haptics.reject()
+                    },
+                    onEveryoneCame = {
+                        haptics.confirm()
+                        viewModel.markEveryoneCame()
+                    },
+                    onModeChange = { mode ->
+                        haptics.segmentTick()
+                        viewModel.setMode(mode)
+                    },
+                    onTapWorker = { workerId ->
+                        when (viewModel.tapWorker(workerId)) {
+                            TapWorkerOutcome.MARKED -> haptics.markOn()
+                            TapWorkerOutcome.CLEARED -> haptics.markOff()
+                            TapWorkerOutcome.LOCKED -> haptics.reject()
+                        }
+                    },
+                )
+            } else {
+                AttendanceStep2Content(
+                    uiState = uiState,
+                    contentPadding = innerPadding,
+                    onResolveConflict = { item, mark ->
+                        haptics.confirm()
+                        viewModel.resolveConflict(item, mark)
+                    },
+                )
+            }
         }
     }
 
@@ -448,6 +468,9 @@ private fun AttendanceStep1Content(
                         tile = tile,
                         reduceMotion = reduceMotion,
                         onClick = { onTapWorker(tile.worker.id) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                        ),
                     )
                 }
             }
@@ -461,6 +484,9 @@ private fun AttendanceStep1Content(
                     tile = tile,
                     reduceMotion = reduceMotion,
                     onClick = { onTapWorker(tile.worker.id) },
+                    modifier = Modifier.animateItem(
+                        placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                    ),
                 )
             }
         }
@@ -476,9 +502,11 @@ private fun DateSelectorBar(
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
 ) {
+    val reduceMotion = rememberReduceMotion()
     Surface(
         color = NaaleduColors.PaperSubtle,
         shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
     ) {
         Row(
             modifier = Modifier
@@ -572,6 +600,7 @@ private fun AttendanceWorkerGridTile(
     tile: AttendanceWorkerTile,
     reduceMotion: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scale = remember(tile.worker.id) { Animatable(1f) }
     LaunchedEffect(tile.mark) {
@@ -599,19 +628,39 @@ private fun AttendanceWorkerGridTile(
     val tileCd = stringResource(R.string.att_tile_cd, tile.worker.name, stateLabel)
     val marked = state != SemanticState.ABSENT
     val stateIcon = if (tile.isLocked) NaaleduIcons.Lock else NaaleduIcons.forState(state)
-    val tagInk = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink
+    val tagInk by animateColorAsState(
+        targetValue = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "tile_tag_ink",
+    )
+    val tileBg by animateColorAsState(
+        targetValue = if (marked) state.surface else Color.Transparent,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "tile_bg",
+    )
+    val tileBorder by animateColorAsState(
+        targetValue = if (marked) state.fill.copy(alpha = 0.55f) else NaaleduColors.BorderHairline,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "tile_border",
+    )
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 88.dp)
             .clip(NaaleduShape.Tile)
-            .background(if (marked) state.surface else androidx.compose.ui.graphics.Color.Transparent)
-            .border(
-                width = if (marked) 1.5.dp else 1.dp,
-                color = if (marked) state.fill.copy(alpha = 0.55f) else NaaleduColors.BorderHairline,
-                shape = NaaleduShape.Tile,
-            )
+            .drawBehind {
+                val r = 18.dp.toPx()
+                drawRoundRect(color = tileBg, cornerRadius = CornerRadius(r, r))
+                val strokePx = (if (marked) 1.5.dp else 1.dp).toPx()
+                drawRoundRect(
+                    color = tileBorder,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius((r - strokePx / 2f).coerceAtLeast(0f)),
+                    style = Stroke(width = strokePx),
+                )
+            }
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = tileCd }
             .padding(6.dp),

@@ -280,6 +280,9 @@
     <string name="error_owner_only">பண்ணை உரிமையாளர் மட்டுமே இதைச் செய்ய முடியும்.</string>
     <string name="error_name_required">பெயரை உள்ளிடுங்கள்.</string>
     <string name="error_wage_required">தினக் கூலியை உள்ளிடுங்கள்.</string>
+    <string name="error_permission_denied">அனுமதி இல்லாததால் சேமிக்க முடியவில்லை. உங்கள் பண்ணை அனுமதியைச் சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
+    <string name="error_network_retry">இணைய இணைப்புச் சிக்கல். இணையத்தைச் சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
+    <string name="error_invalid_input">உள்ளிட்ட விவரங்களைச் சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
 
     <!-- Additional Run 2 UI strings -->
     <string name="onb_continue_google">Google மூலம் தொடர்</string>

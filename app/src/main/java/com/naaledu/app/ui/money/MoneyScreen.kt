@@ -1,5 +1,16 @@
 package com.naaledu.app.ui.money
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.text.BasicTextField
 import com.naaledu.app.ui.common.IndianGroupingTransformation
 import androidx.compose.foundation.text.KeyboardActions
@@ -85,9 +96,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
 import com.naaledu.app.core.designsystem.topHairline
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.designsystem.PrimaryBottomButton
 import com.naaledu.app.core.designsystem.WorkerAvatar
@@ -117,6 +130,7 @@ fun MoneyScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberFarmHaptics()
+    val reduceMotion = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
     val gridColumns = rememberWorkerGridColumns()
 
@@ -136,11 +150,15 @@ fun MoneyScreen(
                     MoneyType.CUT -> stringResource(R.string.money_save_cut, formattedAmount)
                     MoneyType.ADVANCE -> stringResource(R.string.money_save_advance, formattedAmount)
                 }
-                val ctaColor = when (uiState.selectedType) {
-                    MoneyType.EXTRA -> NaaleduColors.PresentInk
-                    MoneyType.CUT -> NaaleduColors.CutInk
-                    MoneyType.ADVANCE -> NaaleduColors.AdvanceInk
-                }
+                val ctaColor by animateColorAsState(
+                    targetValue = when (uiState.selectedType) {
+                        MoneyType.EXTRA -> NaaleduColors.PresentInk
+                        MoneyType.CUT -> NaaleduColors.CutInk
+                        MoneyType.ADVANCE -> NaaleduColors.AdvanceInk
+                    },
+                    animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+                    label = "money_cta_color",
+                )
                 Surface(
                     color = NaaleduColors.CardSurface,
                     modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
@@ -324,7 +342,21 @@ fun MoneyScreen(
                 )
 
                 // Non-blocking soft yellow notice if Extra/Cut on Absent day (zero friction for Advance)
-                if (uiState.showAbsentNotice) {
+                AnimatedVisibility(
+                    visible = uiState.showAbsentNotice,
+                    enter = if (reduceMotion) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(tween(180, easing = NaaleduMotion.EmphasizedDecelerate)) +
+                            expandVertically(NaaleduMotion.ExpandSpring)
+                    },
+                    exit = if (reduceMotion) {
+                        ExitTransition.None
+                    } else {
+                        fadeOut(tween(140, easing = NaaleduMotion.EmphasizedAccelerate)) +
+                            shrinkVertically(NaaleduMotion.ExpandSpring)
+                    },
+                ) {
                     Surface(
                         color = NaaleduColors.HalfSurface,
                         shape = MaterialTheme.shapes.medium,
@@ -370,22 +402,25 @@ fun MoneyScreen(
                     }
                 }
 
-                // Hero amount display
-                val heroInk = when (uiState.selectedType) {
-                    MoneyType.EXTRA -> NaaleduColors.PresentInk
-                    MoneyType.CUT -> NaaleduColors.CutInk
-                    MoneyType.ADVANCE -> NaaleduColors.AdvanceInk
-                }
-                val heroSurface = when (uiState.selectedType) {
-                    MoneyType.EXTRA -> NaaleduColors.PresentSurface
-                    MoneyType.CUT -> NaaleduColors.CutSurface
-                    MoneyType.ADVANCE -> NaaleduColors.AdvanceSurface
-                }
-                val heroIcon = when (uiState.selectedType) {
-                    MoneyType.EXTRA -> NaaleduIcons.Extra
-                    MoneyType.CUT -> NaaleduIcons.Minus
-                    MoneyType.ADVANCE -> NaaleduIcons.Cash
-                }
+                // Hero amount display with smooth Effect color transitions when switching Extra/Cut/Advance
+                val heroInk by animateColorAsState(
+                    targetValue = when (uiState.selectedType) {
+                        MoneyType.EXTRA -> NaaleduColors.PresentInk
+                        MoneyType.CUT -> NaaleduColors.CutInk
+                        MoneyType.ADVANCE -> NaaleduColors.AdvanceInk
+                    },
+                    animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+                    label = "money_hero_ink",
+                )
+                val heroSurface by animateColorAsState(
+                    targetValue = when (uiState.selectedType) {
+                        MoneyType.EXTRA -> NaaleduColors.PresentSurface
+                        MoneyType.CUT -> NaaleduColors.CutSurface
+                        MoneyType.ADVANCE -> NaaleduColors.AdvanceSurface
+                    },
+                    animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+                    label = "money_hero_surface",
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -406,7 +441,19 @@ fun MoneyScreen(
                             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(heroIcon, contentDescription = null, tint = heroInk, modifier = Modifier.size(26.dp))
+                        AnimatedContent(
+                            targetState = uiState.selectedType,
+                            transitionSpec = { NaaleduMotion.localeFadeTransform(reduceMotion) },
+                            contentKey = { it },
+                            label = "money_hero_icon",
+                        ) { targetType ->
+                            val icon = when (targetType) {
+                                MoneyType.EXTRA -> NaaleduIcons.Extra
+                                MoneyType.CUT -> NaaleduIcons.Minus
+                                MoneyType.ADVANCE -> NaaleduIcons.Cash
+                            }
+                            Icon(icon, contentDescription = null, tint = heroInk, modifier = Modifier.size(26.dp))
+                        }
                         Text(
                             text = stringResource(R.string.money_amount_label),
                             style = MaterialTheme.typography.labelMedium,
@@ -433,12 +480,23 @@ fun MoneyScreen(
                     )
                 }
 
-                // Quick amount chips: ₹50 / ₹100 / ₹200 / ₹500
+                // Quick amount chips: ₹50 / ₹100 / ₹200 / ₹500 with animated selection feedback
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf(50, 100, 200, 500).forEach { rupees ->
+                        val isMatch = uiState.amountPaise == rupees * 100L
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isMatch) heroSurface else NaaleduColors.PaperSubtle,
+                            animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                            label = "quick_chip_bg",
+                        )
+                        val chipBorder by animateColorAsState(
+                            targetValue = if (isMatch) heroInk else NaaleduColors.BorderHairline,
+                            animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                            label = "quick_chip_border",
+                        )
                         Surface(
                             onClick = {
                                 haptics.keyPress()
@@ -449,15 +507,22 @@ fun MoneyScreen(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = MinTouchTarget),
                             shape = RoundedCornerShape(12.dp),
-                            color = NaaleduColors.PaperSubtle,
-                            border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                            color = chipBg,
+                            border = BorderStroke(if (isMatch) 1.5.dp else 1.dp, chipBorder),
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
-                                Text(
-                                    text = RupeeFormatter.format(rupees * 100L),
-                                    style = NaaleduTheme.type.numericLabel,
-                                    color = NaaleduColors.InkPrimary,
-                                )
+                            AnimatedContent(
+                                targetState = isMatch,
+                                transitionSpec = { NaaleduMotion.localeFadeTransform(reduceMotion) },
+                                contentKey = { it },
+                                label = "quick_chip_content",
+                            ) { matched ->
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                                    Text(
+                                        text = RupeeFormatter.format(rupees * 100L),
+                                        style = NaaleduTheme.type.numericLabel,
+                                        color = if (matched) heroInk else NaaleduColors.InkPrimary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -473,6 +538,21 @@ fun MoneyScreen(
                     ) {
                         uiState.availableReasons.forEach { reason ->
                             val selected = uiState.selectedReason == reason
+                            val chipBg by animateColorAsState(
+                                targetValue = if (selected) NaaleduColors.InkPrimary else NaaleduColors.CardSurface,
+                                animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                                label = "reason_bg",
+                            )
+                            val chipBorder by animateColorAsState(
+                                targetValue = if (selected) NaaleduColors.InkPrimary else NaaleduColors.BorderStrong,
+                                animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                                label = "reason_border",
+                            )
+                            val chipText by animateColorAsState(
+                                targetValue = if (selected) NaaleduColors.CardSurface else NaaleduColors.InkPrimary,
+                                animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                                label = "reason_text",
+                            )
                             Surface(
                                 onClick = {
                                     haptics.segmentTick()
@@ -480,11 +560,8 @@ fun MoneyScreen(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selected) NaaleduColors.InkPrimary else NaaleduColors.CardSurface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) NaaleduColors.InkPrimary else NaaleduColors.BorderStrong,
-                                ),
+                                color = chipBg,
+                                border = BorderStroke(1.dp, chipBorder),
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -493,7 +570,7 @@ fun MoneyScreen(
                                     Text(
                                         text = stringResource(DateFormatter.reasonRes(reason)),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) NaaleduColors.CardSurface else NaaleduColors.InkPrimary,
+                                        color = chipText,
                                     )
                                 }
                             }
@@ -691,16 +768,25 @@ private fun MoneyTypeSelector(
                 modifier = Modifier.weight(1f),
             )
         }
-        val explainer = when (selectedType) {
-            MoneyType.EXTRA -> stringResource(R.string.money_explain_extra)
-            MoneyType.CUT -> stringResource(R.string.money_explain_cut)
-            MoneyType.ADVANCE -> stringResource(R.string.money_explain_advance)
+        val reduceMotion = LocalReducedMotion.current
+        AnimatedContent(
+            targetState = selectedType,
+            transitionSpec = { NaaleduMotion.localeFadeTransform(reduceMotion) },
+            contentKey = { it },
+            modifier = Modifier.animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
+            label = "money_explainer",
+        ) { targetType ->
+            val explainer = when (targetType) {
+                MoneyType.EXTRA -> stringResource(R.string.money_explain_extra)
+                MoneyType.CUT -> stringResource(R.string.money_explain_cut)
+                MoneyType.ADVANCE -> stringResource(R.string.money_explain_advance)
+            }
+            Text(
+                text = explainer,
+                style = MaterialTheme.typography.bodySmall,
+                color = NaaleduColors.InkSecondary,
+            )
         }
-        Text(
-            text = explainer,
-            style = MaterialTheme.typography.bodySmall,
-            color = NaaleduColors.InkSecondary,
-        )
     }
 }
 

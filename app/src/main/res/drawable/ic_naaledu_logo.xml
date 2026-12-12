@@ -1,17 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Naaledu brand mark (Onboarding / Home). Not tinted: draw with Image(painterResource). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="@color/brand_paddy" android:pathData="M26,4h56a22,22 0 0 1 22,22v56a22,22 0 0 1 -22,22H26A22,22 0 0 1 4,82V26A22,22 0 0 1 26,4z" />
-    <group android:scaleX="1.18" android:scaleY="1.18" android:pivotX="54" android:pivotY="54">
-        <path android:fillColor="@color/brand_cotton" android:pathData="M37,30H61L71,40V74a4,4 0 0 1 -4,4H37a4,4 0 0 1 -4,-4V34a4,4 0 0 1 4,-4z" />
-        <path android:fillColor="@color/brand_turmeric" android:pathData="M61,30V37a3,3 0 0 0 3,3H71z" />
-        <path android:fillColor="#00000000" android:strokeColor="@color/brand_rule" android:strokeWidth="2.2"
-            android:strokeLineCap="round" android:pathData="M39.5,38.5H54M39.5,67H57M39.5,72.5H51" />
-        <path android:fillColor="#00000000" android:strokeColor="@color/brand_paddy" android:strokeWidth="6.4"
-            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M40.5,52.5L48.5,60.5L63.5,44" />
-        <path android:fillColor="@color/brand_turmeric" android:strokeColor="@color/brand_cotton" android:strokeWidth="3"
-            android:pathData="M69,61a10,10 0 1,1 0,20a10,10 0 1,1 0,-20z" />
-        <path android:fillColor="#00000000" android:strokeColor="@color/brand_paddy_deep" android:strokeWidth="2.2"
-            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M65,66.2H73M65,69.6H73M66,66.2c4.2,0 4.2,6.6 0,6.6H65L71.4,78" />
+<!-- Naaledu in-app Leaf-Ledger brand mark (Onboarding & Home Top Bar). Draw untinted via Image(painterResource). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M24,2H84A22,22 0 0 1 106,24V84A22,22 0 0 1 84,106H24A22,22 0 0 1 2,84V24A22,22 0 0 1 24,2Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="44"
+                android:centerY="32"
+                android:gradientRadius="84"
+                android:type="radial">
+                <item
+                    android:color="@color/brand_paddy_warm"
+                    android:offset="0.0" />
+                <item
+                    android:color="@color/brand_paddy"
+                    android:offset="0.55" />
+                <item
+                    android:color="@color/brand_paddy_deep"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.32"
+        android:scaleY="1.32">
+        <path
+            android:fillColor="@color/brand_cotton"
+            android:pathData="M37,30H65.5A6.5,6.5 0 0 1 72,36.5V71.5A6.5,6.5 0 0 1 65.5,78H37A4,4 0 0 1 33,74V34A4,4 0 0 1 37,30Z" />
+        <path
+            android:fillColor="@color/brand_spine"
+            android:pathData="M37,30H39.5V78H37A4,4 0 0 1 33,74V34A4,4 0 0 1 37,30Z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M39.5,30V78"
+            android:strokeColor="@color/brand_spine_rule"
+            android:strokeWidth="1.2" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M44.5,39.5H57.5M44.5,69.5H64"
+            android:strokeColor="@color/brand_rule"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M44.8,51.0C47.4,53.8 49.2,56.0 50.6,57.6C55.6,48.2 65.0,40.4 78.2,36.6C71.2,46.8 62.6,56.6 53.2,64.2C51.5,65.5 49.3,65.3 48.0,63.8C45.8,61.1 43.2,57.8 41.0,54.8A2.69,2.69 0 0 1 44.8,51.0Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="78.2"
+                    android:endY="36.6"
+                    android:startX="42.0"
+                    android:startY="62.0"
+                    android:type="linear">
+                    <item
+                        android:color="@color/brand_turmeric"
+                        android:offset="0.0" />
+                    <item
+                        android:color="@color/brand_turmeric_light"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>

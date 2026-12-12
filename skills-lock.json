@@ -1,5 +1,12 @@
 {
   "skills": {
+    "compose-animations": {
+      "commit": "1cb66a1d35df15461682d4716be0dacd75891630",
+      "computedHash": "68acb77046efe5c8f1006e0466963a694b026ba16086a0ef54f87266b9f81f30",
+      "skillPath": "skills/compose-animations/SKILL.md",
+      "source": "chrisbanes/skills",
+      "sourceType": "github"
+    },
     "firebase-auth-basics": {
       "commit": "2b37ae267308d9d608b61ee04de775442c6e6560",
       "computedHash": "0ec2e13f1492b5552c5db962c67f1b0d9b2c8f1c424d71ffa726ee26c751b683",

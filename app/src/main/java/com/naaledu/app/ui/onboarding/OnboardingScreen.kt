@@ -1,5 +1,7 @@
 package com.naaledu.app.ui.onboarding
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -20,14 +22,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -59,9 +65,11 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.naaledu.app.BuildConfig
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.PrimaryBottomButton
 import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.i18n.AppLanguage
@@ -86,6 +94,7 @@ fun OnboardingScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptics = rememberFarmHaptics()
+    val reduceMotion = LocalReducedMotion.current
 
     Scaffold(
         containerColor = NaaleduColors.PaperCanvas,
@@ -147,6 +156,7 @@ fun OnboardingScreen(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -194,52 +204,64 @@ fun OnboardingScreen(
                     },
                 )
             } else {
-                when (uiState.mode) {
-                    OnboardingMode.CHOOSE -> FarmChoiceStep(
-                        onStartFarm = {
-                            haptics.segmentTick()
-                            viewModel.selectMode(OnboardingMode.START_FARM)
-                        },
-                        onJoinFarm = {
-                            haptics.segmentTick()
-                            viewModel.selectMode(OnboardingMode.JOIN_FARM)
-                        },
-                        onSignOut = onSignOut,
-                    )
-                    OnboardingMode.START_FARM -> StartFarmStep(
-                        farmName = uiState.farmName,
-                        yourName = uiState.yourName,
-                        onFarmNameChange = viewModel::updateFarmName,
-                        onYourNameChange = viewModel::updateYourName,
-                    )
-                    OnboardingMode.JOIN_FARM -> JoinFarmStep(
-                        yourName = uiState.yourName,
-                        joinCode = uiState.joinCode,
-                        onYourNameChange = viewModel::updateYourName,
-                        onJoinCodeChange = viewModel::updateJoinCode,
-                        onScanQr = {
-                            val options = GmsBarcodeScannerOptions.Builder()
-                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                                .enableAutoZoom()
-                                .build()
-                            val scanner = GmsBarcodeScanning.getClient(context, options)
-                            scanner.startScan()
-                                .addOnSuccessListener { barcode ->
-                                    val raw = barcode.rawValue
-                                    if (raw != null) {
-                                        haptics.confirm()
-                                        viewModel.onQrScanned(raw)
-                                    } else {
+                AnimatedContent(
+                    targetState = uiState.mode,
+                    transitionSpec = {
+                        NaaleduMotion.wizardStepTransform(
+                            forward = targetState != OnboardingMode.CHOOSE,
+                            reduceMotion = reduceMotion,
+                        )
+                    },
+                    contentKey = { it },
+                    label = "onboarding_mode",
+                ) { targetMode ->
+                    when (targetMode) {
+                        OnboardingMode.CHOOSE -> FarmChoiceStep(
+                            onStartFarm = {
+                                haptics.segmentTick()
+                                viewModel.selectMode(OnboardingMode.START_FARM)
+                            },
+                            onJoinFarm = {
+                                haptics.segmentTick()
+                                viewModel.selectMode(OnboardingMode.JOIN_FARM)
+                            },
+                            onSignOut = onSignOut,
+                        )
+                        OnboardingMode.START_FARM -> StartFarmStep(
+                            farmName = uiState.farmName,
+                            yourName = uiState.yourName,
+                            onFarmNameChange = viewModel::updateFarmName,
+                            onYourNameChange = viewModel::updateYourName,
+                        )
+                        OnboardingMode.JOIN_FARM -> JoinFarmStep(
+                            yourName = uiState.yourName,
+                            joinCode = uiState.joinCode,
+                            onYourNameChange = viewModel::updateYourName,
+                            onJoinCodeChange = viewModel::updateJoinCode,
+                            onScanQr = {
+                                val options = GmsBarcodeScannerOptions.Builder()
+                                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                    .enableAutoZoom()
+                                    .build()
+                                val scanner = GmsBarcodeScanning.getClient(context, options)
+                                scanner.startScan()
+                                    .addOnSuccessListener { barcode ->
+                                        val raw = barcode.rawValue
+                                        if (raw != null) {
+                                            haptics.confirm()
+                                            viewModel.onQrScanned(raw)
+                                        } else {
+                                            haptics.reject()
+                                            viewModel.reportQrError()
+                                        }
+                                    }
+                                    .addOnFailureListener {
                                         haptics.reject()
                                         viewModel.reportQrError()
                                     }
-                                }
-                                .addOnFailureListener {
-                                    haptics.reject()
-                                    viewModel.reportQrError()
-                                }
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
             }
 
@@ -601,7 +623,7 @@ private fun OnboardingBottomBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

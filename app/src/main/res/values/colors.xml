@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Drawable-only colours (vector icons + launcher). Compose UI colours come from NaaleduColors. -->
+    <!-- Drawable & Splash theme colours. Compose UI colours come from NaaleduColors. -->
     <color name="icon_ink">#181715</color>
+    <color name="paper_canvas">#FAF6EE</color>
     <color name="brand_paddy">#166534</color>
-    <color name="brand_paddy_deep">#0F4D27</color>
+    <color name="brand_paddy_warm">#1E7A42</color>
+    <color name="brand_paddy_deep">#104E28</color>
     <color name="brand_cotton">#FAF6EE</color>
-    <color name="brand_turmeric">#D99A1E</color>
+    <color name="brand_spine">#EAE1D0</color>
+    <color name="brand_spine_rule">#CFC5B2</color>
     <color name="brand_rule">#D6CEC0</color>
+    <color name="brand_turmeric_light">#EAB308</color>
+    <color name="brand_turmeric">#D97706</color>
 </resources>

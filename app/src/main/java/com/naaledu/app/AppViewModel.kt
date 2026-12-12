@@ -12,8 +12,12 @@ import com.naaledu.app.domain.repository.AuthRepository
 import com.naaledu.app.ui.common.UndoEvent
 import com.naaledu.app.ui.common.UndoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -28,6 +32,9 @@ class AppViewModel @Inject constructor(
     private val demoSandbox: DemoSandbox,
 ) : ViewModel() {
 
+    private val _localeLoaded = MutableStateFlow(false)
+    private val _splashTimedOut = MutableStateFlow(false)
+
     val language: StateFlow<AppLanguage> = devicePreferences.language.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -37,6 +44,33 @@ class AppViewModel @Inject constructor(
     val session: StateFlow<FarmSessionState> = farmSessionSource.state
 
     val activeUndo: StateFlow<UndoEvent?> = undoManager.activeEvent
+
+    /**
+     * Becomes true once persisted device language and initial auth/farm state have settled,
+     * capped at 600ms so offline cold starts never stall on the splash screen.
+     */
+    val isInitialStateReady: StateFlow<Boolean> = combine(
+        _localeLoaded,
+        session,
+        _splashTimedOut,
+    ) { localeLoaded, farmSession, timedOut ->
+        timedOut || (localeLoaded && (farmSession.authUser == null || farmSession.membershipsLoaded))
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false,
+    )
+
+    init {
+        viewModelScope.launch {
+            runCatching { devicePreferences.language.first() }
+            _localeLoaded.value = true
+        }
+        viewModelScope.launch {
+            delay(600L)
+            _splashTimedOut.value = true
+        }
+    }
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {

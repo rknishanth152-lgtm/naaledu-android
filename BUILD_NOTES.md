@@ -96,3 +96,15 @@ Android Studio and a normal terminal do not need it.
 ### Evidence
 - See `COMPOSE-AUDIT-REPORT.md` and `SECURITY-AUDIT.md`.
 - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: 117 passing (adds settlement paise-bound tests).
+
+## Final release polish (2026-12-12)
+
+### Additions
+- `androidx.core:core-splashscreen:1.2.0` (`gradle/libs.versions.toml` + `app/build.gradle.kts`) for Android 12+ native animated Leaf-Ledger launch splash (`avd_naaledu_splash.xml`, 680ms total, API 30 static parity via `ic_naaledu_splash_static.xml`, no separate SplashActivity).
+- `FirestoreMappersRulesContractTest` verifying exact Kotlin map keys/types against `firebase/firestore.rules`.
+
+### Evidence
+- `testDebugUnitTest`: **72 tests, 0 failures, 0 errors** (11 Robolectric `ta-w360dp-fontScale=1.3` UI tests + 61 unit/contract/ViewModel tests).
+- `lintDebug`: **0 errors, 50 warnings, 0 `MissingTranslation`**, 327/327 EN/TA parity, 0 `"village"`/`"கிராமம்"`, 0 hardcoded hex colors outside `NaaleduColors.kt`.
+- `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: **126 passing**.
+- `assembleDebug assembleRelease`: **BUILD SUCCESSFUL** (`app-debug.apk` 55.37 MB, R8-minified `app-release-unsigned.apk` 6.16 MB).

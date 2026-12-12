@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ animated Leaf-Ledger launch splash screen (total AVD duration 680ms <= 750ms). -->
+    <style name="Theme.Naaledu.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/paper_canvas</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_naaledu_splash</item>
+        <item name="windowSplashScreenAnimationDuration">680</item>
+        <item name="postSplashScreenTheme">@style/Theme.Naaledu</item>
+    </style>
+</resources>

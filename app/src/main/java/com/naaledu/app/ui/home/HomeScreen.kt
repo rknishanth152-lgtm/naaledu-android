@@ -1,5 +1,14 @@
 package com.naaledu.app.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,10 +66,12 @@ import com.naaledu.app.R
 import com.naaledu.app.core.designsystem.IconWell
 import com.naaledu.app.core.designsystem.LedgerRule
 import com.naaledu.app.core.designsystem.LedgerStat
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
 import com.naaledu.app.core.designsystem.NaaleduLogo
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduShape
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.designsystem.TactileSurface
@@ -84,6 +95,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberFarmHaptics()
+    val reduceMotion = LocalReducedMotion.current
     var showFarmMenu by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -124,9 +136,23 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (uiState.unresolvedConflictCount > 0) {
+            AnimatedVisibility(
+                visible = uiState.unresolvedConflictCount > 0,
+                enter = if (reduceMotion) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(180, easing = NaaleduMotion.EmphasizedDecelerate)) +
+                        expandVertically(NaaleduMotion.ExpandSpring)
+                },
+                exit = if (reduceMotion) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(140, easing = NaaleduMotion.EmphasizedAccelerate)) +
+                        shrinkVertically(NaaleduMotion.ExpandSpring)
+                },
+            ) {
                 HomeConflictBanner(
-                    count = uiState.unresolvedConflictCount,
+                    count = uiState.unresolvedConflictCount.coerceAtLeast(1),
                     onCheckClick = {
                         haptics.segmentTick()
                         onOpenAttendance(uiState.firstConflictDate, true)
@@ -237,10 +263,12 @@ private fun HomeHeader(
     onSelectFarm: (String) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     Column(
         modifier = Modifier
             .background(NaaleduColors.PaperCanvas)
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
     ) {
         Row(
             modifier = Modifier
@@ -390,10 +418,12 @@ private fun TodayStrip(
     language: AppLanguage,
     onClick: () -> Unit,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     val cardCd = stringResource(R.string.home_today_card_cd)
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring))
             .clip(NaaleduShape.Key)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = cardCd },
@@ -563,7 +593,12 @@ private fun WeekSoFarBottomStrip(
     amountPaise: Long,
     onSeeClick: () -> Unit,
 ) {
-    Column(Modifier.background(NaaleduColors.CardSurface)) {
+    val reduceMotion = LocalReducedMotion.current
+    Column(
+        Modifier
+            .background(NaaleduColors.CardSurface)
+            .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
+    ) {
         LedgerRule()
         Row(
             modifier = Modifier

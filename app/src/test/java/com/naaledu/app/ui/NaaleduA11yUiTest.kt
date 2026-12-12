@@ -2,6 +2,8 @@ package com.naaledu.app.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -33,6 +35,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.LocalReducedMotion
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.NaaleduLocaleProvider
@@ -554,5 +558,103 @@ class NaaleduA11yUiTest {
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText(str(R.string.group_ungrouped)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Muthu").assertIsDisplayed()
+    }
+
+    @Test
+    fun splashAssetsAndReducedMotionMotionSystem_resolveCleanly() {
+        var observedReducedMotion = false
+        compose.setContent {
+            NaaleduLocaleProvider(language = AppLanguage.TAMIL) {
+                localizedContext = LocalContext.current
+                NaaleduTheme(isTamil = true, reduceMotion = true) {
+                    observedReducedMotion = LocalReducedMotion.current
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("LocalReducedMotion must propagate true from NaaleduTheme", observedReducedMotion)
+
+        // Verify all Phase 1 & Phase 2 Leaf-Ledger + Splash resources resolve cleanly
+        val res = localizedContext.resources
+        assertTrue(res.getResourceEntryName(R.drawable.ic_naaledu_logo) == "ic_naaledu_logo")
+        assertTrue(res.getResourceEntryName(R.drawable.avd_naaledu_splash) == "avd_naaledu_splash")
+        assertTrue(res.getResourceEntryName(R.drawable.ic_naaledu_splash_static) == "ic_naaledu_splash_static")
+        assertTrue(res.getResourceEntryName(R.style.Theme_Naaledu_Splash) == "Theme.Naaledu.Splash")
+
+        // Verify reduced-motion collapses all NaaleduMotion transitions to None
+        val fwd = NaaleduMotion.navForwardTransform(reduceMotion = true, enterOffsetPx = 40, exitOffsetPx = 20)
+        assertEquals(EnterTransition.None, fwd.targetContentEnter)
+        assertEquals(ExitTransition.None, fwd.initialContentExit)
+
+        val pop = NaaleduMotion.navPopTransform(reduceMotion = true, enterOffsetPx = 40, exitOffsetPx = 20)
+        assertEquals(EnterTransition.None, pop.targetContentEnter)
+        assertEquals(ExitTransition.None, pop.initialContentExit)
+
+        val locale = NaaleduMotion.localeFadeTransform(reduceMotion = true)
+        assertEquals(EnterTransition.None, locale.targetContentEnter)
+        assertEquals(ExitTransition.None, locale.initialContentExit)
+
+        val wizard = NaaleduMotion.wizardStepTransform(forward = true, reduceMotion = true)
+        assertEquals(EnterTransition.None, wizard.targetContentEnter)
+        assertEquals(ExitTransition.None, wizard.initialContentExit)
+    }
+
+    @Test
+    fun addWorkerWizard_step1ToStep5_savesUngroupedWorkerAt400Rupees() {
+        val fakeSession = session()
+        val farmRepo = FakeFarmRepository()
+        val vm = WorkersGroupsViewModel(
+            sessionSource = fakeSession,
+            farmRepository = farmRepo,
+            moneyRepository = FakeMoneyAndSettlementRepository(),
+            photoRepository = FakeWorkerPhotoRepository(),
+            undoManager = UndoManager(),
+        )
+        setTamilContent {
+            WorkersGroupsScreen(
+                language = AppLanguage.TAMIL,
+                initialTab = 0,
+                onLanguageChange = {},
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onAddOrJoinFarm = {},
+                onSignOut = {},
+                viewModel = vm,
+            )
+        }
+
+        // Open Add Worker wizard -> Step 1 (Photo) -> Skip -> Step 2 (Name)
+        compose.onNodeWithText(str(R.string.worker_add)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.worker_photo_skip)).performClick()
+        compose.waitForIdle()
+
+        // Step 2: Name
+        vm.wizardUpdateName("Muthu")
+        compose.onNodeWithText(str(R.string.common_next)).performClick()
+        compose.waitForIdle()
+
+        // Step 3: Gender (defaults to MAN) -> Next
+        compose.onNodeWithText(str(R.string.common_next)).performClick()
+        compose.waitForIdle()
+
+        // Step 4: Optional Group -> No group is selectable & default -> Next
+        compose.onNodeWithText(str(R.string.group_none)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(str(R.string.common_next)).performClick()
+        compose.waitForIdle()
+
+        // Step 5: Daily wage ₹400 -> Save
+        vm.wizardUpdateWage("400")
+        compose.waitForIdle()
+        assertPrimaryCta(str(R.string.common_save))
+        compose.onNodeWithText(str(R.string.common_save)).performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, farmRepo.addedWorkers.size)
+        val added = farmRepo.addedWorkers.single()
+        assertEquals("Muthu", added.name)
+        assertEquals(null, added.groupId)
+        assertEquals(40_000L, added.dailyWagePaise)
+        assertEquals(null, vm.uiState.value.wizard)
     }
 }

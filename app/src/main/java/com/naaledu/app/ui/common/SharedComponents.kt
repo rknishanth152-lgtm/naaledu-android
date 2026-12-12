@@ -1,8 +1,11 @@
 package com.naaledu.app.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,10 +30,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,10 +52,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.domain.model.GroupColor
@@ -66,11 +81,16 @@ fun NaaleduTopBar(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val reduceMotion = LocalReducedMotion.current
     Surface(
         color = NaaleduColors.PaperCanvas,
         contentColor = NaaleduColors.InkPrimary,
     ) {
-        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -93,29 +113,35 @@ fun NaaleduTopBar(
                 } else {
                     Spacer(Modifier.width(8.dp))
                 }
-                Column(
+                AnimatedContent(
+                    targetState = title to subtitle,
+                    transitionSpec = { NaaleduMotion.localeFadeTransform(reduceMotion) },
+                    contentKey = { it },
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 4.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = NaaleduColors.InkPrimary,
-                        // Two lines: Tamil titles ("உங்கள் பண்ணையை அமைக்கவும்", "இன்று யார் வந்தார்கள்?")
-                        // ellipsized after one word next to an action.
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (subtitle != null) {
+                    label = "topbar_title",
+                ) { (targetTitle, targetSubtitle) ->
+                    Column {
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NaaleduColors.InkSecondary,
+                            text = targetTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = NaaleduColors.InkPrimary,
+                            // Two lines: Tamil titles ("உங்கள் பண்ணையை அமைக்கவும்", "இன்று யார் வந்தார்கள்?")
+                            // ellipsized after one word next to an action.
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (targetSubtitle != null) {
+                            Text(
+                                text = targetSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NaaleduColors.InkSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 Row(
@@ -129,15 +155,29 @@ fun NaaleduTopBar(
     }
 }
 
-/** 1-tap EN | தமிழ் pill (48dp touch height, instant in-place switch). */
+/**
+ * 1-tap EN | தமிழ் pill (48dp touch height, instant in-place switch).
+ * Active thumb slides smoothly in the draw phase (zero per-frame recomposition).
+ */
 @Composable
 fun LanguagePill(
     language: AppLanguage,
     onToggle: (AppLanguage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     val switchCd = stringResource(R.string.lang_switch_cd)
     val nextLanguage = if (language == AppLanguage.ENGLISH) AppLanguage.TAMIL else AppLanguage.ENGLISH
+    val slideFraction by animateFloatAsState(
+        targetValue = if (language == AppLanguage.TAMIL) 1f else 0f,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.SpatialFast),
+        label = "lang_thumb_slide",
+    )
+    var enLeft by remember { mutableFloatStateOf(0f) }
+    var enWidth by remember { mutableFloatStateOf(0f) }
+    var taLeft by remember { mutableFloatStateOf(0f) }
+    var taWidth by remember { mutableFloatStateOf(0f) }
+
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = MinTouchTarget)
@@ -149,28 +189,67 @@ fun LanguagePill(
         border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
     ) {
         Row(
-            modifier = Modifier.padding(3.dp),
+            modifier = Modifier
+                .padding(3.dp)
+                .drawBehind {
+                    val hasBounds = enWidth > 0f && taWidth > 0f
+                    val thumbLeft = if (hasBounds) {
+                        lerp(enLeft, taLeft, slideFraction)
+                    } else {
+                        lerp(0f, size.width / 2f, slideFraction)
+                    }
+                    val thumbWidth = if (hasBounds) {
+                        lerp(enWidth, taWidth, slideFraction)
+                    } else {
+                        size.width / 2f
+                    }
+                    val r = 9.dp.toPx()
+                    drawRoundRect(
+                        color = NaaleduColors.InkPrimary,
+                        topLeft = Offset(thumbLeft, 0f),
+                        size = Size(thumbWidth, size.height),
+                        cornerRadius = CornerRadius(r, r),
+                    )
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             LanguageChipSegment(
                 label = stringResource(R.string.lang_english),
                 selected = language == AppLanguage.ENGLISH,
+                reduceMotion = reduceMotion,
+                modifier = Modifier.onPlaced { coords ->
+                    enLeft = coords.positionInParent().x
+                    enWidth = coords.size.width.toFloat()
+                },
             )
             LanguageChipSegment(
                 label = stringResource(R.string.lang_tamil),
                 selected = language == AppLanguage.TAMIL,
+                reduceMotion = reduceMotion,
+                modifier = Modifier.onPlaced { coords ->
+                    taLeft = coords.positionInParent().x
+                    taWidth = coords.size.width.toFloat()
+                },
             )
         }
     }
 }
 
 @Composable
-private fun LanguageChipSegment(label: String, selected: Boolean) {
+private fun LanguageChipSegment(
+    label: String,
+    selected: Boolean,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) NaaleduColors.CardSurface else NaaleduColors.InkSecondary,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "lang_label_color",
+    )
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) NaaleduColors.InkPrimary else Color.Transparent)
+        modifier = modifier
             .defaultMinSize(minHeight = 40.dp)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
@@ -178,7 +257,7 @@ private fun LanguageChipSegment(label: String, selected: Boolean) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) NaaleduColors.CardSurface else NaaleduColors.InkSecondary,
+            color = labelColor,
         )
     }
 }
@@ -188,6 +267,7 @@ fun SyncStatusLine(
     syncStatus: SyncStatus,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     val isPending = syncStatus is SyncStatus.Pending
     val text = when (syncStatus) {
         is SyncStatus.Pending -> stringResource(R.string.home_sync_pending)
@@ -197,11 +277,20 @@ fun SyncStatusLine(
             stringResource(R.string.home_sync_ok, syncStatus.otherMemberNames.joinToString(", "))
         }
     }
-    val tint = if (isPending) NaaleduColors.WarningInk else NaaleduColors.PresentInk
-    val bg = if (isPending) NaaleduColors.WarningSurface else Color.Transparent
+    val tint by animateColorAsState(
+        targetValue = if (isPending) NaaleduColors.WarningInk else NaaleduColors.PresentInk,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "sync_tint",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (isPending) NaaleduColors.WarningSurface else Color.Transparent,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "sync_bg",
+    )
 
     Row(
         modifier = modifier
+            .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring))
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .padding(horizontal = if (isPending) 8.dp else 0.dp, vertical = 4.dp),
@@ -279,6 +368,7 @@ fun EffectiveDateChoiceRow(
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     val options = listOf(
         today to stringResource(R.string.date_today_option, DateFormatter.shortDate(today, language)),
         weekStart to stringResource(R.string.date_week_start_option, DateFormatter.shortDate(weekStart, language)),
@@ -288,6 +378,16 @@ fun EffectiveDateChoiceRow(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (date, label) ->
             val selected = date == selectedDate
+            val bgColor by animateColorAsState(
+                targetValue = if (selected) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
+                animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                label = "date_bg",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+                animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                label = "date_border",
+            )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -295,10 +395,10 @@ fun EffectiveDateChoiceRow(
                     .clip(MaterialTheme.shapes.medium)
                     .clickable(role = Role.RadioButton) { onSelectDate(date) },
                 shape = MaterialTheme.shapes.medium,
-                color = if (selected) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
+                color = bgColor,
                 border = BorderStroke(
                     width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+                    color = borderColor,
                 ),
             ) {
                 Row(

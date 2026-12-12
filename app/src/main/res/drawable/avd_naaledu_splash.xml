@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ animated launch logo (total duration 680ms <= 750ms). -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_naaledu_splash_vector">
+    <target
+        android:name="ledger_page_scale"
+        android:animation="@animator/splash_page_scale" />
+    <target
+        android:name="ledger_sheet"
+        android:animation="@animator/splash_page_fade" />
+    <target
+        android:name="ledger_spine"
+        android:animation="@animator/splash_page_fade" />
+    <target
+        android:name="ledger_spine_rule"
+        android:animation="@animator/splash_stroke_fade" />
+    <target
+        android:name="ledger_lines"
+        android:animation="@animator/splash_stroke_fade" />
+    <target
+        android:name="paddy_check"
+        android:animation="@animator/splash_stroke_draw" />
+</animated-vector>

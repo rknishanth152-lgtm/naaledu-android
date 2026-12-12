@@ -1,13 +1,18 @@
 package com.naaledu.app.ui.workers
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import com.naaledu.app.core.designsystem.NaaleduShape
 import android.content.ClipData
@@ -28,16 +33,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -87,9 +97,11 @@ import com.naaledu.app.R
 import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.designsystem.SegmentOption
 import com.naaledu.app.core.designsystem.SegmentedToggle
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.designsystem.PrimaryBottomButton
 import com.naaledu.app.core.designsystem.SemanticState
@@ -117,6 +129,8 @@ import com.naaledu.app.ui.common.RupeeWageField
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
 import java.time.LocalDate
 
+private enum class WorkersSubView { MAIN, WIZARD, WORKER_DETAIL, GROUP_DETAIL }
+
 @Composable
 fun WorkersGroupsScreen(
     language: AppLanguage,
@@ -134,6 +148,10 @@ fun WorkersGroupsScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberFarmHaptics()
+    val reduceMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    val enterOffsetPx = remember(density) { with(density) { 28.dp.roundToPx() } }
+    val exitOffsetPx = remember(density) { with(density) { 16.dp.roundToPx() } }
     val context = LocalContext.current
 
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -193,103 +211,139 @@ fun WorkersGroupsScreen(
     val activeWorkerDetail = uiState.workerDetail
     val activeGroupDetail = uiState.groupDetail
 
-    when {
-        // Sub-view 1: 5-step Add Worker Wizard (Photo, Name, Gender, Group [optional], Daily wage)
-        activeWizard != null -> {
-            AddWorkerWizardView(
-                wizard = activeWizard,
-                groups = uiState.groups,
-                onBack = {
-                    haptics.segmentTick()
-                    viewModel.wizardBack()
-                },
-                onTakePhoto = { launchCamera(forDetail = false) },
-                onPickGallery = { launchGallery(forDetail = false) },
-                onNext = {
-                    haptics.segmentTick()
-                    viewModel.wizardNext()
-                },
-                onNameChange = viewModel::wizardUpdateName,
-                onSelectGender = {
-                    haptics.segmentTick()
-                    viewModel.wizardSelectGender(it)
-                },
-                onSelectGroup = {
-                    haptics.segmentTick()
-                    viewModel.wizardSelectGroup(it)
-                },
-                onWageChange = viewModel::wizardUpdateWage,
-                onSave = {
-                    haptics.confirm()
-                    viewModel.wizardSaveWorker()
-                },
-            )
-        }
+    // Retain last sub-view state during AnimatedContent exit so closing slides out cleanly.
+    var lastWizard by remember { mutableStateOf<AddWorkerWizardState?>(null) }
+    if (activeWizard != null) lastWizard = activeWizard
+    var lastWorkerDetail by remember { mutableStateOf<WorkerDetailState?>(null) }
+    if (activeWorkerDetail != null) lastWorkerDetail = activeWorkerDetail
+    var lastGroupDetail by remember { mutableStateOf<GroupDetailState?>(null) }
+    if (activeGroupDetail != null) lastGroupDetail = activeGroupDetail
 
-        // Sub-view 2: Worker Detail
-        activeWorkerDetail != null -> {
-            WorkerDetailView(
-                detail = activeWorkerDetail,
-                groups = uiState.groups,
-                isOwner = uiState.isOwner,
-                today = uiState.today,
-                weekStart = uiState.weekStart,
-                language = language,
-                onBack = {
-                    haptics.segmentTick()
-                    viewModel.closeWorkerDetail()
-                },
-                onGiveMoney = {
-                    haptics.segmentTick()
-                    onOpenMoneyForWorker(activeWorkerDetail.item.worker.id)
-                },
-                onTakePhoto = { launchCamera(forDetail = true) },
-                onPickGallery = { launchGallery(forDetail = true) },
-                onUpdateWorker = { name, gender, groupId, fromDate ->
-                    haptics.confirm()
-                    viewModel.updateWorkerDetails(activeWorkerDetail.item.worker, name, gender, groupId, fromDate)
-                },
-                onChangeWage = { rupees, fromDate ->
-                    haptics.confirm()
-                    viewModel.setWorkerDailyWage(activeWorkerDetail.item.worker.id, rupees, fromDate)
-                },
-                onToggleStatus = {
-                    haptics.confirm()
-                    viewModel.toggleWorkerStatus(activeWorkerDetail.item.worker)
-                },
-                onDeleteMoneyEntry = { entry ->
-                    haptics.confirm()
-                    viewModel.softDeleteMoneyEntry(entry)
-                },
-            )
-        }
+    val currentSubView = when {
+        activeWizard != null -> WorkersSubView.WIZARD
+        activeWorkerDetail != null -> WorkersSubView.WORKER_DETAIL
+        activeGroupDetail != null -> WorkersSubView.GROUP_DETAIL
+        else -> WorkersSubView.MAIN
+    }
 
-        // Sub-view 3: Group Detail (+ Add Workers multi-select picker)
-        activeGroupDetail != null -> {
-            GroupDetailView(
-                detail = activeGroupDetail,
-                isOwner = uiState.isOwner,
-                onBack = {
-                    haptics.segmentTick()
-                    viewModel.closeGroupDetail()
-                },
-                onEditGroup = { item ->
-                    haptics.segmentTick()
-                    editGroupTarget = item
-                },
-                onRemoveWorker = { workerId ->
-                    haptics.confirm()
-                    viewModel.removeWorkerFromGroup(workerId)
-                },
-                onAssignWorkers = { workerIds ->
-                    haptics.confirm()
-                    viewModel.assignWorkersToGroup(activeGroupDetail.group.id, workerIds)
-                },
-            )
-        }
+    AnimatedContent(
+        targetState = currentSubView,
+        transitionSpec = {
+            if (targetState != WorkersSubView.MAIN && initialState == WorkersSubView.MAIN) {
+                NaaleduMotion.navForwardTransform(reduceMotion, enterOffsetPx, exitOffsetPx)
+            } else {
+                NaaleduMotion.navPopTransform(reduceMotion, enterOffsetPx, exitOffsetPx)
+            }
+        },
+        contentKey = { it },
+        label = "workers_subview",
+    ) { targetView ->
+        when (targetView) {
+            // Sub-view 1: 5-step Add Worker Wizard (Photo, Name, Gender, Group [optional], Daily wage)
+            WorkersSubView.WIZARD -> {
+                val wizard = activeWizard ?: lastWizard
+                if (wizard != null) {
+                    AddWorkerWizardView(
+                        wizard = wizard,
+                        groups = uiState.groups,
+                        onBack = {
+                            haptics.segmentTick()
+                            viewModel.wizardBack()
+                        },
+                        onTakePhoto = { launchCamera(forDetail = false) },
+                        onPickGallery = { launchGallery(forDetail = false) },
+                        onNext = {
+                            haptics.segmentTick()
+                            viewModel.wizardNext()
+                        },
+                        onNameChange = viewModel::wizardUpdateName,
+                        onSelectGender = {
+                            haptics.segmentTick()
+                            viewModel.wizardSelectGender(it)
+                        },
+                        onSelectGroup = {
+                            haptics.segmentTick()
+                            viewModel.wizardSelectGroup(it)
+                        },
+                        onWageChange = viewModel::wizardUpdateWage,
+                        onSave = {
+                            haptics.confirm()
+                            viewModel.wizardSaveWorker()
+                        },
+                    )
+                }
+            }
 
-        // Main Screen 6: Workers | Groups | Family + Settings
-        else -> {
+            // Sub-view 2: Worker Detail
+            WorkersSubView.WORKER_DETAIL -> {
+                val detail = activeWorkerDetail ?: lastWorkerDetail
+                if (detail != null) {
+                    WorkerDetailView(
+                        detail = detail,
+                        groups = uiState.groups,
+                        isOwner = uiState.isOwner,
+                        today = uiState.today,
+                        weekStart = uiState.weekStart,
+                        language = language,
+                        onBack = {
+                            haptics.segmentTick()
+                            viewModel.closeWorkerDetail()
+                        },
+                        onGiveMoney = {
+                            haptics.segmentTick()
+                            onOpenMoneyForWorker(detail.item.worker.id)
+                        },
+                        onTakePhoto = { launchCamera(forDetail = true) },
+                        onPickGallery = { launchGallery(forDetail = true) },
+                        onUpdateWorker = { name, gender, groupId, fromDate ->
+                            haptics.confirm()
+                            viewModel.updateWorkerDetails(detail.item.worker, name, gender, groupId, fromDate)
+                        },
+                        onChangeWage = { rupees, fromDate ->
+                            haptics.confirm()
+                            viewModel.setWorkerDailyWage(detail.item.worker.id, rupees, fromDate)
+                        },
+                        onToggleStatus = {
+                            haptics.confirm()
+                            viewModel.toggleWorkerStatus(detail.item.worker)
+                        },
+                        onDeleteMoneyEntry = { entry ->
+                            haptics.confirm()
+                            viewModel.softDeleteMoneyEntry(entry)
+                        },
+                    )
+                }
+            }
+
+            // Sub-view 3: Group Detail (+ Add Workers multi-select picker)
+            WorkersSubView.GROUP_DETAIL -> {
+                val detail = activeGroupDetail ?: lastGroupDetail
+                if (detail != null) {
+                    GroupDetailView(
+                        detail = detail,
+                        isOwner = uiState.isOwner,
+                        onBack = {
+                            haptics.segmentTick()
+                            viewModel.closeGroupDetail()
+                        },
+                        onEditGroup = { item ->
+                            haptics.segmentTick()
+                            editGroupTarget = item
+                        },
+                        onRemoveWorker = { workerId ->
+                            haptics.confirm()
+                            viewModel.removeWorkerFromGroup(workerId)
+                        },
+                        onAssignWorkers = { workerIds ->
+                            haptics.confirm()
+                            viewModel.assignWorkersToGroup(detail.group.id, workerIds)
+                        },
+                    )
+                }
+            }
+
+            // Main Screen 6: Workers | Groups | Family + Settings
+            WorkersSubView.MAIN -> {
             Scaffold(
                 containerColor = NaaleduColors.PaperCanvas,
                 topBar = {
@@ -424,32 +478,41 @@ fun WorkersGroupsScreen(
                         }
                     }
 
-                    when (uiState.selectedTab) {
-                        0 -> WorkersTabContent(
-                            uiState = uiState,
-                            onSearchChange = viewModel::updateSearch,
-                            onOpenWorker = { workerId ->
-                                haptics.segmentTick()
-                                viewModel.openWorkerDetail(workerId)
-                            },
-                        )
-                        1 -> GroupsTabContent(
-                            uiState = uiState,
-                            onOpenGroup = { groupId ->
-                                haptics.segmentTick()
-                                viewModel.openGroupDetail(groupId)
-                            },
-                        )
-                        else -> FamilyPhonesTabContent(
-                            uiState = uiState,
-                            onRemoveMember = { member ->
-                                haptics.segmentTick()
-                                removeMemberTarget = member
-                            },
-                        )
+                    AnimatedContent(
+                        targetState = uiState.selectedTab,
+                        transitionSpec = { NaaleduMotion.localeFadeTransform(reduceMotion) },
+                        contentKey = { it },
+                        modifier = Modifier.weight(1f),
+                        label = "workers_tab_content",
+                    ) { targetTab ->
+                        when (targetTab) {
+                            0 -> WorkersTabContent(
+                                uiState = uiState,
+                                onSearchChange = viewModel::updateSearch,
+                                onOpenWorker = { workerId ->
+                                    haptics.segmentTick()
+                                    viewModel.openWorkerDetail(workerId)
+                                },
+                            )
+                            1 -> GroupsTabContent(
+                                uiState = uiState,
+                                onOpenGroup = { groupId ->
+                                    haptics.segmentTick()
+                                    viewModel.openGroupDetail(groupId)
+                                },
+                            )
+                            else -> FamilyPhonesTabContent(
+                                uiState = uiState,
+                                onRemoveMember = { member ->
+                                    haptics.segmentTick()
+                                    removeMemberTarget = member
+                                },
+                            )
+                        }
                     }
                 }
             }
+        }
         }
     }
 
@@ -720,6 +783,7 @@ private fun WorkersTabContent(
     onOpenWorker: (String) -> Unit,
 ) {
     val gridColumns = rememberWorkerGridColumns()
+    val reduceMotion = LocalReducedMotion.current
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(gridColumns),
@@ -777,7 +841,14 @@ private fun WorkersTabContent(
                     key = { it.worker.id },
                     contentType = { "active_worker_tile" },
                 ) { item ->
-                    WorkerGridCard(item = item, faded = false, onClick = { onOpenWorker(item.worker.id) })
+                    WorkerGridCard(
+                        item = item,
+                        faded = false,
+                        onClick = { onOpenWorker(item.worker.id) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                        ),
+                    )
                 }
             }
         } else {
@@ -786,7 +857,14 @@ private fun WorkersTabContent(
                 key = { it.worker.id },
                 contentType = { "active_worker_tile" },
             ) { item ->
-                WorkerGridCard(item = item, faded = false, onClick = { onOpenWorker(item.worker.id) })
+                WorkerGridCard(
+                    item = item,
+                    faded = false,
+                    onClick = { onOpenWorker(item.worker.id) },
+                    modifier = Modifier.animateItem(
+                        placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                    ),
+                )
             }
         }
 
@@ -804,7 +882,14 @@ private fun WorkersTabContent(
                 key = { "nc_${it.worker.id}" },
                 contentType = { "not_coming_worker_tile" },
             ) { item ->
-                WorkerGridCard(item = item, faded = true, onClick = { onOpenWorker(item.worker.id) })
+                WorkerGridCard(
+                    item = item,
+                    faded = true,
+                    onClick = { onOpenWorker(item.worker.id) },
+                    modifier = Modifier.animateItem(
+                        placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                    ),
+                )
             }
         }
     }
@@ -815,9 +900,10 @@ private fun WorkerGridCard(
     item: WorkerCardItem,
     faded: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 88.dp)
             .clip(NaaleduShape.Tile)
@@ -868,6 +954,7 @@ private fun GroupsTabContent(
     uiState: WorkersGroupsUiState,
     onOpenGroup: (String) -> Unit,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -920,6 +1007,7 @@ private fun GroupsTabContent(
                 Surface(
                     color = NaaleduColors.PaperCanvas,
                     modifier = Modifier
+                        .animateItem(placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring))
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 72.dp)
                         .clip(NaaleduShape.Key)
@@ -991,6 +1079,7 @@ private fun FamilyPhonesTabContent(
     uiState: WorkersGroupsUiState,
     onRemoveMember: (Member) -> Unit,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1007,6 +1096,9 @@ private fun FamilyPhonesTabContent(
                 color = NaaleduColors.CardSurface,
                 shape = MaterialTheme.shapes.large,
                 border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                modifier = Modifier.animateItem(
+                    placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                ),
             ) {
                 Row(
                     modifier = Modifier
@@ -1121,6 +1213,12 @@ private fun AddWorkerWizardView(
     onSave: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val reduceMotion = LocalReducedMotion.current
+    val animatedProgress by animateFloatAsState(
+        targetValue = (wizard.step.toFloat() / WIZARD_STEP_COUNT.toFloat()).coerceIn(0f, 1f),
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.SpatialDefault),
+        label = "wizard_progress",
+    )
 
     Scaffold(
         containerColor = NaaleduColors.PaperCanvas,
@@ -1140,7 +1238,8 @@ private fun AddWorkerWizardView(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        // Ride above the keyboard on Step 2 (Name) & Step 5 (Daily wage).
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                         .padding(16.dp),
                 ) {
                     if (wizard.step < WIZARD_STEP_COUNT) {
@@ -1175,22 +1274,51 @@ private fun AddWorkerWizardView(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 5-step progress rail (visible, non-interactive)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                (1..WIZARD_STEP_COUNT).forEach { step ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(if (step <= wizard.step) NaaleduColors.PresentInk else NaaleduColors.BorderHairline),
+            // 5-step smooth animated progress rail (draw-phase fill, zero per-frame recomposition)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .drawBehind {
+                        val r = 3.dp.toPx()
+                        drawRoundRect(
+                            color = NaaleduColors.BorderHairline,
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                        drawRoundRect(
+                            color = NaaleduColors.PresentInk,
+                            size = Size(size.width * animatedProgress, size.height),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                        // Subtle segment notches at 1/5..4/5
+                        val notchW = 3.dp.toPx()
+                        for (i in 1 until WIZARD_STEP_COUNT) {
+                            val x = size.width * (i.toFloat() / WIZARD_STEP_COUNT) - notchW / 2f
+                            drawRect(
+                                color = NaaleduColors.PaperCanvas,
+                                topLeft = Offset(x, 0f),
+                                size = Size(notchW, size.height),
+                            )
+                        }
+                    },
+            )
+            AnimatedContent(
+                targetState = wizard.step,
+                transitionSpec = {
+                    NaaleduMotion.wizardStepTransform(
+                        forward = targetState > initialState,
+                        reduceMotion = reduceMotion,
                     )
-                }
-            }
-            when (wizard.step) {
+                },
+                contentKey = { it },
+                label = "wizard_step_content",
+            ) { targetStep ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (targetStep) {
                 1 -> {
                     Text(
                         text = stringResource(R.string.worker_step_photo),
@@ -1406,6 +1534,8 @@ private fun AddWorkerWizardView(
                         contentDescription = stringResource(R.string.worker_wage_label),
                         autoFocus = true,
                     )
+                }
+                    }
                 }
             }
 

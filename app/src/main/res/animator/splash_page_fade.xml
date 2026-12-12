@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0–220ms: Ledger sheet fill fade-in. -->
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="220"
+    android:interpolator="@interpolator/emphasized_decelerate"
+    android:propertyName="fillAlpha"
+    android:valueFrom="0.0"
+    android:valueTo="1.0"
+    android:valueType="floatType" />

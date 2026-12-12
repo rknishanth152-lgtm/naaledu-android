@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window-level colours only; Compose UI colours come exclusively from NaaleduColors. -->
-    <color name="paper_canvas">#FAF6EE</color>
-    <color name="present_ink">#166534</color>
-
+    <!-- Window-level themes only; Compose UI colours come exclusively from NaaleduColors. -->
     <style name="Theme.Naaledu" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/paper_canvas</item>
-        <item name="android:colorAccent">@color/present_ink</item>
+        <item name="android:colorAccent">@color/brand_paddy</item>
+    </style>
+
+    <!-- API 30 splash theme (API 31+ overrides windowSplashScreenAnimatedIcon with avd_naaledu_splash). -->
+    <style name="Theme.Naaledu.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/paper_canvas</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_naaledu_splash_static</item>
+        <item name="postSplashScreenTheme">@style/Theme.Naaledu</item>
     </style>
 </resources>

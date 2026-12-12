@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0–220ms: Ledger page gently scales 0.88 -> 1.0 (ease-out, zero bounce). -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+    <objectAnimator
+        android:duration="220"
+        android:interpolator="@interpolator/emphasized_decelerate"
+        android:propertyName="scaleX"
+        android:valueFrom="0.88"
+        android:valueTo="1.0"
+        android:valueType="floatType" />
+    <objectAnimator
+        android:duration="220"
+        android:interpolator="@interpolator/emphasized_decelerate"
+        android:propertyName="scaleY"
+        android:valueFrom="0.88"
+        android:valueTo="1.0"
+        android:valueType="floatType" />
+</set>

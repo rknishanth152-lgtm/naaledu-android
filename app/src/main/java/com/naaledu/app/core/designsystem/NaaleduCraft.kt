@@ -1,5 +1,7 @@
 package com.naaledu.app.core.designsystem
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -12,21 +14,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,18 +37,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,7 +65,6 @@ object NaaleduShape {
     val Tag = RoundedCornerShape(8.dp)
 }
 
-/** Crisp 1dp warm hairline used for ledger rows instead of boxing everything in cards. */
 /**
  * Hairline on the top edge only, drawn over the content. Used for bottom action bars so they read
  * as one ruled strip instead of a bordered box whose side edges show at the screen edges.
@@ -72,6 +74,7 @@ fun Modifier.topHairline(color: Color = NaaleduColors.BorderHairline): Modifier 
     drawLine(color, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
 }
 
+/** Crisp 1dp warm hairline used for ledger rows instead of boxing everything in cards. */
 @Composable
 fun LedgerRule(modifier: Modifier = Modifier, color: Color = NaaleduColors.BorderHairline, thickness: Dp = 1.dp) {
     Box(
@@ -115,11 +118,26 @@ fun TactileSurface(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val reduceMotion = rememberReduceMotion()
+    val reduceMotion = LocalReducedMotion.current
     val sink by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 1f else 0f,
-        animationSpec = NaaleduMotion.StampSpring,
+        targetValue = if (pressed && enabled && !reduceMotion) 1f else 0f,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.SpatialFast),
         label = "tile_sink",
+    )
+    val animatedFace by animateColorAsState(
+        targetValue = color,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "tile_face",
+    )
+    val animatedEdge by animateColorAsState(
+        targetValue = edgeColor,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "tile_edge",
+    )
+    val animatedLip by animateColorAsState(
+        targetValue = lipColor,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "tile_lip",
     )
     val lip = 3.dp
     Box(
@@ -127,7 +145,7 @@ fun TactileSurface(
             .drawBehind {
                 val r = cornerRadius.toPx()
                 drawRoundRect(
-                    color = lipColor,
+                    color = animatedLip,
                     topLeft = Offset(0f, lip.toPx()),
                     size = Size(size.width, size.height),
                     cornerRadius = CornerRadius(r, r),
@@ -135,8 +153,21 @@ fun TactileSurface(
             }
             .graphicsLayer { translationY = sink * lip.toPx() }
             .clip(shape)
-            .background(color)
-            .border(BorderStroke(1.5.dp, edgeColor), shape)
+            .drawBehind {
+                val r = cornerRadius.toPx()
+                drawRoundRect(
+                    color = animatedFace,
+                    cornerRadius = CornerRadius(r, r),
+                )
+                val strokePx = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = animatedEdge,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius((r - strokePx / 2f).coerceAtLeast(0f)),
+                    style = Stroke(width = strokePx),
+                )
+            }
             .clickable(
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(color = NaaleduColors.InkPrimary),
@@ -160,8 +191,8 @@ data class SegmentOption<T>(
 )
 
 /**
- * Physical segmented toggle: a recessed paper track with a raised, filled selected segment.
- * Every segment is >=48dp tall, shows icon + text, and exposes radio semantics.
+ * Physical segmented toggle: recessed paper track with a smoothly sliding active pill drawn in
+ * the draw phase (zero per-frame recomposition). Every segment is >=52dp tall with radio semantics.
  */
 @Composable
 fun <T> SegmentedToggle(
@@ -171,52 +202,81 @@ fun <T> SegmentedToggle(
     modifier: Modifier = Modifier,
     labelMaxLines: Int = 1,
 ) {
-    Row(
+    if (options.isEmpty()) return
+    val reduceMotion = LocalReducedMotion.current
+    val selectedIndex = options.indexOfFirst { it.value == selected }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.SpatialFast),
+        label = "segment_slide",
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = options[selectedIndex].fill,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+        label = "segment_fill",
+    )
+    val count = options.size
+    val gapDp = 4.dp
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(16.dp))
             .background(NaaleduColors.PaperSubtle)
             .border(1.dp, NaaleduColors.BorderHairline, RoundedCornerShape(16.dp))
             .padding(4.dp)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
     ) {
-        options.forEach { option ->
-            val isSelected = option.value == selected
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .defaultMinSize(minHeight = 52.dp)
-                    .clip(NaaleduShape.Segment)
-                    .then(
-                        if (isSelected) {
-                            Modifier
-                                .background(option.fill)
-                                .border(1.dp, option.fill, NaaleduShape.Segment)
-                        } else {
-                            Modifier
-                        },
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .drawBehind {
+                    val gapPx = gapDp.toPx()
+                    val segWidth = (size.width - gapPx * (count - 1)) / count
+                    val left = animatedIndex * (segWidth + gapPx)
+                    val radius = 12.dp.toPx()
+                    drawRoundRect(
+                        color = indicatorColor,
+                        topLeft = Offset(left, 0f),
+                        size = Size(segWidth, size.height),
+                        cornerRadius = CornerRadius(radius, radius),
                     )
-                    .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option.value) }
-                    .padding(horizontal = if (option.icon != null) 10.dp else 6.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                val tint = if (isSelected) NaaleduColors.CardSurface else option.ink
-                if (option.icon != null) {
-                    Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(8.dp))
                 }
-                Text(
-                    text = option.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = tint,
-                    textAlign = TextAlign.Center,
-                    maxLines = labelMaxLines,
-                    overflow = TextOverflow.Ellipsis,
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(gapDp),
+        ) {
+            options.forEach { option ->
+                val isSelected = option.value == selected
+                val tint by animateColorAsState(
+                    targetValue = if (isSelected) NaaleduColors.CardSurface else option.ink,
+                    animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                    label = "segment_tint",
                 )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .clip(NaaleduShape.Segment)
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option.value) }
+                        .padding(horizontal = if (option.icon != null) 10.dp else 6.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    if (option.icon != null) {
+                        Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = tint,
+                        textAlign = TextAlign.Center,
+                        maxLines = labelMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -284,7 +344,11 @@ fun LedgerStat(
     ink: Color,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val reduceMotion = LocalReducedMotion.current
+    Column(
+        modifier = modifier.animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
             Text(count, style = NaaleduTheme.type.count, color = ink)

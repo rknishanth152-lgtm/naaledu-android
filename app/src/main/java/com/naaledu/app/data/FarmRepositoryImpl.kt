@@ -374,7 +374,7 @@ class FarmRepositoryImpl @Inject constructor(
         actorRole: MemberRole,
     ): Result<Group> = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_GROUP)
-        val cleanName = name.trim()
+        val cleanName = name.trim().take(60)
         require(cleanName.isNotEmpty()) { "Group name required" }
 
         if (demoSandbox.isActive.value) {
@@ -397,7 +397,7 @@ class FarmRepositoryImpl @Inject constructor(
         actorRole: MemberRole,
     ): Result<Unit> = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_GROUP)
-        val cleanName = name.trim()
+        val cleanName = name.trim().take(60)
         require(cleanName.isNotEmpty()) { "Group name required" }
 
         if (demoSandbox.isActive.value) {
@@ -459,22 +459,25 @@ class FarmRepositoryImpl @Inject constructor(
         dailyWagePaise: Long,
         validFrom: LocalDate,
     ): Result<Worker> = runCatching {
-        val cleanName = name.trim()
+        val cleanName = name.trim().take(80)
         require(cleanName.isNotEmpty()) { "Worker name required" }
-        require(dailyWagePaise > 0) { "Daily wage must be positive" }
-        val normalizedGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }
+        require(dailyWagePaise in 1L..10_000_000L) { "Daily wage must be between ₹0.01 and ₹1,00,000" }
+        val normalizedGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }?.take(128)
         val nowMs = System.currentTimeMillis()
 
         if (demoSandbox.isActive.value) {
             val worker = Worker("demo-w-${System.nanoTime()}", farmId, cleanName, gender, normalizedGroupId, dailyWagePaise)
-            val history = WorkerGroupHistory(worker.id, normalizedGroupId, gender, validFrom)
             val wage = WorkerWageHistory(
                 WorkerWageHistory.newId(worker.id, validFrom, nowMs), farmId, worker.id, dailyWagePaise, validFrom,
             )
             demoSandbox.updateState { c ->
                 c.copy(
                     workers = c.workers + worker,
-                    workerGroupHistory = c.workerGroupHistory + history,
+                    workerGroupHistory = if (normalizedGroupId != null) {
+                        c.workerGroupHistory + WorkerGroupHistory(worker.id, normalizedGroupId, gender, validFrom)
+                    } else {
+                        c.workerGroupHistory
+                    },
                     workerWageHistory = c.workerWageHistory + wage,
                 )
             }
@@ -483,7 +486,6 @@ class FarmRepositoryImpl @Inject constructor(
 
         val farmRef = firestore.collection("farms").document(farmId)
         val workerRef = farmRef.collection("workers").document()
-        val historyRef = farmRef.collection("workerGroupHistory").document()
 
         val worker = Worker(
             id = workerRef.id,
@@ -494,12 +496,6 @@ class FarmRepositoryImpl @Inject constructor(
             dailyWagePaise = dailyWagePaise,
             status = WorkerStatus.ACTIVE,
             photoVersion = 0,
-        )
-        val history = WorkerGroupHistory(
-            workerId = worker.id,
-            groupId = normalizedGroupId,
-            gender = gender,
-            validFrom = validFrom,
         )
 
         // Initial wage row is written with the worker so past weeks stay fixed after later edits.
@@ -514,7 +510,17 @@ class FarmRepositoryImpl @Inject constructor(
 
         val batch = firestore.batch()
         batch.set(workerRef, FirestoreMappers.workerToMap(worker))
-        batch.set(historyRef, FirestoreMappers.workerGroupHistoryToMap(farmId, history))
+        // Only write a workerGroupHistory entry when the worker is actually assigned to a group.
+        if (normalizedGroupId != null) {
+            val historyRef = farmRef.collection("workerGroupHistory").document()
+            val history = WorkerGroupHistory(
+                workerId = worker.id,
+                groupId = normalizedGroupId,
+                gender = gender,
+                validFrom = validFrom,
+            )
+            batch.set(historyRef, FirestoreMappers.workerGroupHistoryToMap(farmId, history))
+        }
         batch.set(wageRef, FirestoreMappers.workerWageHistoryToMap(wage))
         batch.commit().awaitResult()
         worker
@@ -528,16 +534,16 @@ class FarmRepositoryImpl @Inject constructor(
         newGroupId: String?,
         changeValidFrom: LocalDate,
     ): Result<Unit> = runCatching {
-        val cleanName = newName.trim()
+        val cleanName = newName.trim().take(80)
         require(cleanName.isNotEmpty()) { "Worker name required" }
-        val normalizedGroupId = newGroupId?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedGroupId = newGroupId?.trim()?.takeIf { it.isNotEmpty() }?.take(128)
 
         if (demoSandbox.isActive.value) {
             demoSandbox.updateState { c ->
                 val updatedWorkers = c.workers.map {
                     if (it.id == worker.id) it.copy(name = cleanName, gender = newGender, groupId = normalizedGroupId) else it
                 }
-                val updatedHistory = if (normalizedGroupId != worker.groupId || newGender != worker.gender) {
+                val updatedHistory = if ((normalizedGroupId != worker.groupId || newGender != worker.gender) && normalizedGroupId != null) {
                     c.workerGroupHistory + WorkerGroupHistory(worker.id, normalizedGroupId, newGender, changeValidFrom)
                 } else {
                     c.workerGroupHistory
@@ -558,7 +564,7 @@ class FarmRepositoryImpl @Inject constructor(
                 "groupId" to normalizedGroupId,
             ),
         )
-        if (normalizedGroupId != worker.groupId || newGender != worker.gender) {
+        if ((normalizedGroupId != worker.groupId || newGender != worker.gender) && normalizedGroupId != null) {
             val historyRef = farmRef.collection("workerGroupHistory").document()
             val history = WorkerGroupHistory(
                 workerId = worker.id,

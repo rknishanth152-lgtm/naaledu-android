@@ -54,9 +54,13 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
     override suspend fun compressPhoto(uri: Uri): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val source = ImageDecoder.createSource(appContext.contentResolver, uri)
-            val decoded = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+            val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.isMutableRequired = false
+                // Downsample high-res camera shots (e.g. 50MP) before software allocation.
+                val minSide = min(info.size.width, info.size.height)
+                val sample = (minSide / (TARGET_DIM_PX * 2)).coerceAtLeast(1)
+                if (sample > 1) decoder.setTargetSampleSize(sample)
             }
             val cropped = centerCropSquare(decoded)
             val scaled = if (cropped.width == TARGET_DIM_PX && cropped.height == TARGET_DIM_PX) {
@@ -202,6 +206,21 @@ class WorkerPhotoRepositoryImpl @Inject constructor(
             if (lastBytes.size <= TARGET_MAX_BYTES) return lastBytes
         }
         if (lastBytes.size <= HARD_CAP_BYTES) return lastBytes
+
+        // Guarantee <= 65,536 bytes even on high-frequency noisy shots by stepping down dimensions.
+        for (dim in intArrayOf(192, 128)) {
+            val smaller = Bitmap.createScaledBitmap(bitmap, dim, dim, true)
+            try {
+                for (q in intArrayOf(60, 35, 15)) {
+                    val out = ByteArrayOutputStream()
+                    smaller.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)
+                    val bytes = out.toByteArray()
+                    if (bytes.size <= HARD_CAP_BYTES) return bytes
+                }
+            } finally {
+                if (smaller !== bitmap && !smaller.isRecycled) smaller.recycle()
+            }
+        }
         throw PhotoTooLargeException()
     }
 

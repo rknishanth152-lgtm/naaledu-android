@@ -1,6 +1,9 @@
 package com.naaledu.app.ui.workers
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,15 +49,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
+import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduShape
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.designsystem.PrimaryBottomButton
 import com.naaledu.app.core.designsystem.SemanticState
 import com.naaledu.app.core.designsystem.StateBadge
 import com.naaledu.app.core.designsystem.WorkerAvatar
+import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.i18n.RupeeFormatter
 import com.naaledu.app.domain.model.WorkerStatus
@@ -77,21 +84,65 @@ internal fun GroupDetailView(
     onAssignWorkers: (List<String>) -> Unit,
 ) {
     var showAddWorkersPicker by remember(detail.group.id) { mutableStateOf(false) }
+    val reduceMotion = LocalReducedMotion.current
+    val haptics = rememberFarmHaptics()
+    val density = LocalDensity.current
+    val enterOffsetPx = remember(density) { with(density) { 28.dp.roundToPx() } }
+    val exitOffsetPx = remember(density) { with(density) { 16.dp.roundToPx() } }
 
-    if (showAddWorkersPicker) {
-        AddWorkersToGroupView(
-            groupName = detail.group.name,
-            ungroupedCandidates = detail.pickerUngroupedCandidates,
-            otherGroupCandidates = detail.pickerOtherGroupCandidates,
-            onBack = { showAddWorkersPicker = false },
-            onConfirmAdd = { selectedIds ->
-                onAssignWorkers(selectedIds)
-                showAddWorkersPicker = false
-            },
-        )
-        return
+    AnimatedContent(
+        targetState = showAddWorkersPicker,
+        transitionSpec = {
+            if (targetState) {
+                NaaleduMotion.navForwardTransform(reduceMotion, enterOffsetPx, exitOffsetPx)
+            } else {
+                NaaleduMotion.navPopTransform(reduceMotion, enterOffsetPx, exitOffsetPx)
+            }
+        },
+        contentKey = { it },
+        label = "group_detail_picker",
+    ) { showingPicker ->
+        if (showingPicker) {
+            AddWorkersToGroupView(
+                groupName = detail.group.name,
+                ungroupedCandidates = detail.pickerUngroupedCandidates,
+                otherGroupCandidates = detail.pickerOtherGroupCandidates,
+                onBack = {
+                    haptics.segmentTick()
+                    showAddWorkersPicker = false
+                },
+                onConfirmAdd = { selectedIds ->
+                    onAssignWorkers(selectedIds)
+                    showAddWorkersPicker = false
+                },
+            )
+        } else {
+            GroupDetailMainContent(
+                detail = detail,
+                isOwner = isOwner,
+                reduceMotion = reduceMotion,
+                onBack = onBack,
+                onEditGroup = onEditGroup,
+                onRemoveWorker = onRemoveWorker,
+                onOpenAddWorkers = {
+                    haptics.segmentTick()
+                    showAddWorkersPicker = true
+                },
+            )
+        }
     }
+}
 
+@Composable
+private fun GroupDetailMainContent(
+    detail: GroupDetailState,
+    isOwner: Boolean,
+    reduceMotion: Boolean,
+    onBack: () -> Unit,
+    onEditGroup: (GroupListItem) -> Unit,
+    onRemoveWorker: (String) -> Unit,
+    onOpenAddWorkers: () -> Unit,
+) {
     BackHandler(onBack = onBack)
 
     val groupAccent = NaaleduColors.group(detail.group.color)
@@ -121,7 +172,7 @@ internal fun GroupDetailView(
                         text = stringResource(R.string.group_add_workers),
                         icon = NaaleduIcons.PersonAdd,
                         containerColor = NaaleduColors.PresentInk,
-                        onClick = { showAddWorkersPicker = true },
+                        onClick = onOpenAddWorkers,
                     )
                 }
             }
@@ -145,6 +196,7 @@ internal fun GroupDetailView(
                     color = NaaleduColors.CardSurface,
                     shape = MaterialTheme.shapes.large,
                     border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                    modifier = Modifier.animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
                 ) {
                     Column(
                         modifier = Modifier
@@ -258,6 +310,9 @@ internal fun GroupDetailView(
                         color = if (isInactive) NaaleduColors.AbsentSurface else NaaleduColors.CardSurface,
                         shape = NaaleduShape.Key,
                         border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                        modifier = Modifier.animateItem(
+                            placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                        ),
                     ) {
                         Row(
                             modifier = Modifier
@@ -333,12 +388,16 @@ private fun AddWorkersToGroupView(
     onConfirmAdd: (List<String>) -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val reduceMotion = LocalReducedMotion.current
+    val haptics = rememberFarmHaptics()
 
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     val selectedCount = selectedIds.size
 
     fun toggle(workerId: String) {
-        selectedIds = if (workerId in selectedIds) selectedIds - workerId else selectedIds + workerId
+        val adding = workerId !in selectedIds
+        if (adding) haptics.markOn() else haptics.markOff()
+        selectedIds = if (adding) selectedIds + workerId else selectedIds - workerId
     }
 
     Scaffold(
@@ -426,6 +485,9 @@ private fun AddWorkersToGroupView(
                             selected = item.worker.id in selectedIds,
                             showCurrentGroupTag = false,
                             onToggle = { toggle(item.worker.id) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                            ),
                         )
                     }
                 }
@@ -450,6 +512,9 @@ private fun AddWorkersToGroupView(
                             selected = item.worker.id in selectedIds,
                             showCurrentGroupTag = true,
                             onToggle = { toggle(item.worker.id) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                            ),
                         )
                     }
                 }
@@ -464,10 +529,22 @@ private fun WorkerPickerRow(
     selected: Boolean,
     showCurrentGroupTag: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalReducedMotion.current
     val accent = NaaleduColors.groupOrNeutral(item.groupColor)
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "picker_row_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "picker_row_border",
+    )
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
             .clip(NaaleduShape.Key)
@@ -477,10 +554,10 @@ private fun WorkerPickerRow(
                 onValueChange = { onToggle() },
             ),
         shape = NaaleduShape.Key,
-        color = if (selected) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
+        color = bgColor,
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
-            color = if (selected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+            color = borderColor,
         ),
     ) {
         Row(

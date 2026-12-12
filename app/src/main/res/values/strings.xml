@@ -280,6 +280,9 @@
     <string name="error_owner_only">Only the farm owner can do this.</string>
     <string name="error_name_required">Please enter a name.</string>
     <string name="error_wage_required">Please enter a daily wage.</string>
+    <string name="error_permission_denied">Could not save due to farm permissions. Check your access or try again.</string>
+    <string name="error_network_retry">Connection issue. Check your internet and try again.</string>
+    <string name="error_invalid_input">Please check the details you entered and try again.</string>
 
     <!-- Additional Run 2 UI strings -->
     <string name="onb_continue_google">Continue with Google</string>

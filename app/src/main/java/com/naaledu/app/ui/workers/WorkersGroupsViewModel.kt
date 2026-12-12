@@ -2,9 +2,12 @@ package com.naaledu.app.ui.workers
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.naaledu.app.BuildConfig
 import com.naaledu.app.R
 import com.naaledu.app.data.FarmSessionSource
 import com.naaledu.app.data.FarmSessionState
@@ -286,13 +289,17 @@ class WorkersGroupsViewModel @Inject constructor(
                             workerId = created.id,
                             currentPhotoVersion = 0,
                             webpBytes = bytes,
-                        )
+                        ).onFailure { photoErr ->
+                            debugLogError("uploadWorkerPhoto", photoErr)
+                            _uiState.update { it.copy(messageRes = errorResFor(photoErr)) }
+                        }
                     }
                     _uiState.update { it.copy(wizard = null) }
                 },
-                onFailure = {
+                onFailure = { err ->
+                    debugLogError("wizardSaveWorker", err)
                     _uiState.update { state ->
-                        state.copy(wizard = state.wizard?.copy(isBusy = false, errorRes = R.string.error_generic))
+                        state.copy(wizard = state.wizard?.copy(isBusy = false, errorRes = errorResFor(err)))
                     }
                 },
             )
@@ -340,8 +347,9 @@ class WorkersGroupsViewModel @Inject constructor(
                 newGender = newGender,
                 newGroupId = newGroupId,
                 changeValidFrom = effectiveFrom,
-            ).onFailure {
-                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            ).onFailure { err ->
+                debugLogError("updateWorkerDetails", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -418,8 +426,9 @@ class WorkersGroupsViewModel @Inject constructor(
                     if (it.id == entry.id) it.copy(deleted = true) else it
                 }
                 rebuildState(sessionSource.state.value)
-            }.onFailure {
-                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            }.onFailure { err ->
+                debugLogError("removeWorkerFromGroup", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -445,8 +454,9 @@ class WorkersGroupsViewModel @Inject constructor(
                 farmId = farmId,
                 groupId = groupId,
                 workerIds = workerIds,
-            ).onFailure {
-                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            ).onFailure { err ->
+                debugLogError("assignWorkersToGroup", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -468,8 +478,9 @@ class WorkersGroupsViewModel @Inject constructor(
                         farmRepository.assignWorkersToGroup(farmId, previousGroupId, listOf(workerId))
                     }
                 }
-            }.onFailure {
-                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            }.onFailure { err ->
+                debugLogError("removeWorkerFromGroup", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -490,8 +501,8 @@ class WorkersGroupsViewModel @Inject constructor(
                 color = color,
                 actorRole = session.currentRole,
             ).onFailure { err ->
-                val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                _uiState.update { it.copy(messageRes = res) }
+                debugLogError("addGroup", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -511,8 +522,8 @@ class WorkersGroupsViewModel @Inject constructor(
                 color = newColor,
                 actorRole = session.currentRole,
             ).onFailure { err ->
-                val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                _uiState.update { it.copy(messageRes = res) }
+                debugLogError("updateGroup", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -535,8 +546,8 @@ class WorkersGroupsViewModel @Inject constructor(
                     _uiState.update { it.copy(groupDetail = null) }
                 }
             }.onFailure { err ->
-                val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                _uiState.update { it.copy(messageRes = res) }
+                debugLogError("deleteGroup", err)
+                _uiState.update { it.copy(messageRes = errorResFor(err)) }
             }
         }
     }
@@ -719,5 +730,30 @@ class WorkersGroupsViewModel @Inject constructor(
                 groupDetail = groupDetail,
             )
         }
+    }
+
+    @StringRes
+    private fun errorResFor(err: Throwable): Int = when (err) {
+        is OwnerOnlyException -> R.string.error_owner_only
+        is PhotoTooLargeException -> R.string.error_photo_too_large
+        is IllegalArgumentException -> R.string.error_invalid_input
+        is FirebaseFirestoreException -> when (err.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> R.string.error_permission_denied
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> R.string.error_network_retry
+            FirebaseFirestoreException.Code.INVALID_ARGUMENT -> R.string.error_invalid_input
+            else -> R.string.error_generic
+        }
+        else -> R.string.error_generic
+    }
+
+    private fun debugLogError(action: String, err: Throwable) {
+        if (BuildConfig.DEBUG) {
+            Log.e(TAG, "$action failed: ${err.javaClass.simpleName}: ${err.message}", err)
+        }
+    }
+
+    private companion object {
+        const val TAG = "WorkersGroupsVM"
     }
 }

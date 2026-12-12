@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.naaledu.app.core.designsystem.LedgerRule
 import com.naaledu.app.core.designsystem.NaaleduShape
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -227,6 +228,9 @@ fun WeeklyPayScreen(
                             isExpanded = isExpanded,
                             isBusy = uiState.busyWorkerId == item.worker.id,
                             reduceMotion = reduceMotion,
+                            modifier = Modifier.animateItem(
+                                placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
+                            ),
                             onToggleExpand = {
                                 haptics.segmentTick()
                                 expandedWorkerIds = if (isExpanded) {
@@ -397,7 +401,11 @@ private fun WeeklyPayHeaderCard(
     onNextWeek: () -> Unit,
     onSettleToday: () -> Unit,
 ) {
-    Surface(color = Color.Transparent) {
+    val reduceMotion = rememberReduceMotion()
+    Surface(
+        color = Color.Transparent,
+        modifier = Modifier.animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -523,26 +531,37 @@ private fun WeeklyPayWorkerCard(
     onFixConflict: () -> Unit,
     onMarkPaid: () -> Unit,
     onUnmarkPaid: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // Three unmistakable looks: Unpaid (white, blue spine), Conflict-blocked (orange edge + spine),
-    // Paid/Locked (receded paper, green spine + lock).
-    val spine = when {
-        item.hasOpenConflict -> NaaleduColors.WarningInk
-        item.isPaid -> NaaleduColors.PresentInk
-        else -> NaaleduColors.AdvanceInk
-    }
-    val border = when {
-        item.hasOpenConflict -> BorderStroke(1.5.dp, NaaleduColors.WarningInk)
-        item.isPaid -> BorderStroke(1.dp, NaaleduColors.BorderHairline)
-        else -> BorderStroke(1.5.dp, NaaleduColors.BorderHairline)
-    }
+    // Paid/Locked (receded paper, green spine + lock). Smooth Effect transitions on state change.
+    val spine by animateColorAsState(
+        targetValue = when {
+            item.hasOpenConflict -> NaaleduColors.WarningInk
+            item.isPaid -> NaaleduColors.PresentInk
+            else -> NaaleduColors.AdvanceInk
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+        label = "pay_card_spine",
+    )
+    val cardColor by animateColorAsState(
+        targetValue = if (item.isPaid) NaaleduColors.PaperSubtle else NaaleduColors.CardSurface,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+        label = "pay_card_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (item.hasOpenConflict) NaaleduColors.WarningInk else NaaleduColors.BorderHairline,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
+        label = "pay_card_border",
+    )
+    val border = BorderStroke(if (item.isPaid) 1.dp else 1.5.dp, borderColor)
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
         shape = NaaleduShape.Tile,
-        color = if (item.isPaid) NaaleduColors.PaperSubtle else NaaleduColors.CardSurface,
+        color = cardColor,
         border = border,
     ) {
       // Spine is drawn, not measured: IntrinsicSize.Min under-reported the wrapping FlowRow and
