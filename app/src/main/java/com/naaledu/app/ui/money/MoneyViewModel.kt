@@ -31,9 +31,16 @@ import kotlin.math.max
 
 data class MoneyWorkerChoice(
     val worker: Worker,
-    val groupColor: GroupColor,
-    val groupName: String,
+    val groupColor: GroupColor?,
+    val groupName: String?,
     val photoFile: File?,
+)
+
+data class MoneyWorkerGroupSection(
+    val groupId: String?,
+    val groupName: String?,
+    val groupColor: GroupColor?,
+    val workers: List<MoneyWorkerChoice>,
 )
 
 data class DuplicateMoneyPrompt(
@@ -44,6 +51,8 @@ data class DuplicateMoneyPrompt(
 
 data class MoneyUiState(
     val workers: List<MoneyWorkerChoice> = emptyList(),
+    val workerSections: List<MoneyWorkerGroupSection> = emptyList(),
+    val hasGroups: Boolean = false,
     val selectedWorker: MoneyWorkerChoice? = null,
     val weekDates: List<LocalDate> = emptyList(),
     val selectedDate: LocalDate = LocalDate.now(),
@@ -298,19 +307,35 @@ class MoneyViewModel @Inject constructor(
     private fun rebuildState(session: FarmSessionState) {
         val groupMap = session.groupById
         val workerChoices = session.activeWorkersOrdered.map { worker ->
-            val group = groupMap[worker.groupId]
+            val group = worker.groupId?.let { groupMap[it] }
             MoneyWorkerChoice(
                 worker = worker,
-                groupColor = group?.color ?: GroupColor.VIOLET,
-                groupName = group?.name.orEmpty(),
+                groupColor = group?.color,
+                groupName = group?.name,
                 photoFile = session.photoFiles[worker.id],
             )
         }
+        val workerSections = workerChoices
+            .groupBy { choice -> choice.worker.groupId?.takeIf { it in groupMap } }
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String?, List<MoneyWorkerChoice>>> { it.key == null }
+                    .thenBy { it.key?.let { id -> groupMap[id]?.name?.lowercase() }.orEmpty() },
+            )
+            .map { (groupId, groupWorkers) ->
+                val group = groupId?.let { groupMap[it] }
+                MoneyWorkerGroupSection(
+                    groupId = groupId,
+                    groupName = group?.name,
+                    groupColor = group?.color,
+                    workers = groupWorkers.sortedBy { it.worker.name.lowercase() },
+                )
+            }
         val selected = selectedWorkerId?.let { id ->
             workerChoices.firstOrNull { it.worker.id == id }
                 ?: session.workers.firstOrNull { it.id == id }?.let { w ->
-                    val g = groupMap[w.groupId]
-                    MoneyWorkerChoice(w, g?.color ?: GroupColor.VIOLET, g?.name.orEmpty(), session.photoFiles[w.id])
+                    val g = w.groupId?.let { groupMap[it] }
+                    MoneyWorkerChoice(w, g?.color, g?.name, session.photoFiles[w.id])
                 }
         }
 
@@ -343,6 +368,8 @@ class MoneyViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 workers = workerChoices,
+                workerSections = workerSections,
+                hasGroups = session.groups.isNotEmpty(),
                 selectedWorker = selected,
                 weekDates = allowedDates,
                 selectedDate = currentSelectedDate,

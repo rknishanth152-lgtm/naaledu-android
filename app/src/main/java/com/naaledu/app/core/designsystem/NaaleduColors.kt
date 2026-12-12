@@ -34,13 +34,14 @@ object NaaleduColors {
     val AbsentInk = Color(0xFF57534E)
     val AbsentSurface = Color(0xFFEFECE6)
 
-    // Group swatches
+    // Group swatches + warm stone fallback for ungrouped workers
     val GroupViolet = Color(0xFF6D28D9)
     val GroupTeal = Color(0xFF0E7490)
     val GroupOrchid = Color(0xFFA21CAF)
     val GroupBronze = Color(0xFF7A5C00)
     val GroupUmber = Color(0xFF7C2D12)
     val GroupSlate = Color(0xFF1E293B)
+    val UngroupedStone = InkMuted
 
     fun group(color: GroupColor): Color = when (color) {
         GroupColor.VIOLET -> GroupViolet
@@ -50,6 +51,8 @@ object NaaleduColors {
         GroupColor.UMBER -> GroupUmber
         GroupColor.SLATE -> GroupSlate
     }
+
+    fun groupOrNeutral(color: GroupColor?): Color = color?.let(::group) ?: UngroupedStone
 }
 
 /** The six fixed semantic states. Always shown as colour + icon + text together. */

@@ -415,39 +415,59 @@ class FarmRepositoryImpl @Inject constructor(
     override suspend fun deleteGroup(
         farmId: String,
         groupId: String,
-        workersInGroup: Int,
+        workerIdsInGroup: List<String>,
         actorRole: MemberRole,
     ): Result<Unit> = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.DELETE_GROUP)
-        check(workersInGroup == 0) { "Cannot delete a group that still has workers" }
         if (demoSandbox.isActive.value) {
-            demoSandbox.updateState { c -> c.copy(groups = c.groups.filterNot { it.id == groupId }) }
+            val idSet = workerIdsInGroup.toSet()
+            demoSandbox.updateState { c ->
+                c.copy(
+                    groups = c.groups.filterNot { it.id == groupId },
+                    workers = c.workers.map { w ->
+                        if (w.groupId == groupId || w.id in idSet) w.copy(groupId = null) else w
+                    },
+                )
+            }
             return@runCatching
         }
-        firestore.collection("farms")
-            .document(farmId)
-            .collection("groups")
-            .document(groupId)
-            .update("active", false)
-            .awaitResult()
+        val farmRef = firestore.collection("farms").document(farmId)
+        val groupRef = farmRef.collection("groups").document(groupId)
+        val distinctIds = workerIdsInGroup.distinct()
+        if (distinctIds.isEmpty()) {
+            groupRef.update("active", false).awaitResult()
+        } else {
+            val chunks = distinctIds.chunked(400)
+            chunks.forEachIndexed { idx, chunk ->
+                val batch = firestore.batch()
+                if (idx == 0) {
+                    batch.update(groupRef, "active", false)
+                }
+                chunk.forEach { workerId ->
+                    batch.update(farmRef.collection("workers").document(workerId), "groupId", null)
+                }
+                batch.commit().awaitResult()
+            }
+        }
     }
 
     override suspend fun addWorker(
         farmId: String,
         name: String,
         gender: Gender,
-        groupId: String,
+        groupId: String?,
         dailyWagePaise: Long,
         validFrom: LocalDate,
     ): Result<Worker> = runCatching {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Worker name required" }
         require(dailyWagePaise > 0) { "Daily wage must be positive" }
+        val normalizedGroupId = groupId?.trim()?.takeIf { it.isNotEmpty() }
         val nowMs = System.currentTimeMillis()
 
         if (demoSandbox.isActive.value) {
-            val worker = Worker("demo-w-${System.nanoTime()}", farmId, cleanName, gender, groupId, dailyWagePaise)
-            val history = WorkerGroupHistory(worker.id, groupId, gender, validFrom)
+            val worker = Worker("demo-w-${System.nanoTime()}", farmId, cleanName, gender, normalizedGroupId, dailyWagePaise)
+            val history = WorkerGroupHistory(worker.id, normalizedGroupId, gender, validFrom)
             val wage = WorkerWageHistory(
                 WorkerWageHistory.newId(worker.id, validFrom, nowMs), farmId, worker.id, dailyWagePaise, validFrom,
             )
@@ -470,14 +490,14 @@ class FarmRepositoryImpl @Inject constructor(
             farmId = farmId,
             name = cleanName,
             gender = gender,
-            groupId = groupId,
+            groupId = normalizedGroupId,
             dailyWagePaise = dailyWagePaise,
             status = WorkerStatus.ACTIVE,
             photoVersion = 0,
         )
         val history = WorkerGroupHistory(
             workerId = worker.id,
-            groupId = groupId,
+            groupId = normalizedGroupId,
             gender = gender,
             validFrom = validFrom,
         )
@@ -505,19 +525,20 @@ class FarmRepositoryImpl @Inject constructor(
         worker: Worker,
         newName: String,
         newGender: Gender,
-        newGroupId: String,
+        newGroupId: String?,
         changeValidFrom: LocalDate,
     ): Result<Unit> = runCatching {
         val cleanName = newName.trim()
         require(cleanName.isNotEmpty()) { "Worker name required" }
+        val normalizedGroupId = newGroupId?.trim()?.takeIf { it.isNotEmpty() }
 
         if (demoSandbox.isActive.value) {
             demoSandbox.updateState { c ->
                 val updatedWorkers = c.workers.map {
-                    if (it.id == worker.id) it.copy(name = cleanName, gender = newGender, groupId = newGroupId) else it
+                    if (it.id == worker.id) it.copy(name = cleanName, gender = newGender, groupId = normalizedGroupId) else it
                 }
-                val updatedHistory = if (newGroupId != worker.groupId || newGender != worker.gender) {
-                    c.workerGroupHistory + WorkerGroupHistory(worker.id, newGroupId, newGender, changeValidFrom)
+                val updatedHistory = if (normalizedGroupId != worker.groupId || newGender != worker.gender) {
+                    c.workerGroupHistory + WorkerGroupHistory(worker.id, normalizedGroupId, newGender, changeValidFrom)
                 } else {
                     c.workerGroupHistory
                 }
@@ -534,20 +555,76 @@ class FarmRepositoryImpl @Inject constructor(
             mapOf(
                 "name" to cleanName,
                 "gender" to newGender.name,
-                "groupId" to newGroupId,
+                "groupId" to normalizedGroupId,
             ),
         )
-        if (newGroupId != worker.groupId || newGender != worker.gender) {
+        if (normalizedGroupId != worker.groupId || newGender != worker.gender) {
             val historyRef = farmRef.collection("workerGroupHistory").document()
             val history = WorkerGroupHistory(
                 workerId = worker.id,
-                groupId = newGroupId,
+                groupId = normalizedGroupId,
                 gender = newGender,
                 validFrom = changeValidFrom,
             )
             batch.set(historyRef, FirestoreMappers.workerGroupHistoryToMap(farmId, history))
         }
         batch.commit().awaitResult()
+    }
+
+    override suspend fun assignWorkersToGroup(
+        farmId: String,
+        groupId: String,
+        workerIds: List<String>,
+    ): Result<Unit> = runCatching {
+        val cleanGroupId = groupId.trim()
+        require(cleanGroupId.isNotEmpty()) { "Group id required" }
+        val distinctIds = workerIds.distinct()
+        if (distinctIds.isEmpty()) return@runCatching
+
+        if (demoSandbox.isActive.value) {
+            val idSet = distinctIds.toSet()
+            demoSandbox.updateState { c ->
+                c.copy(
+                    workers = c.workers.map { w ->
+                        if (w.id in idSet) w.copy(groupId = cleanGroupId) else w
+                    },
+                )
+            }
+            return@runCatching
+        }
+
+        val workersCol = firestore.collection("farms").document(farmId).collection("workers")
+        distinctIds.chunked(400).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { workerId ->
+                batch.update(workersCol.document(workerId), "groupId", cleanGroupId)
+            }
+            batch.commit().awaitResult()
+        }
+    }
+
+    override suspend fun removeWorkerFromGroup(
+        farmId: String,
+        workerId: String,
+    ): Result<Unit> = runCatching {
+        if (demoSandbox.isActive.value) {
+            demoSandbox.updateState { c ->
+                c.copy(
+                    workers = c.workers.map { w ->
+                        if (w.id == workerId) w.copy(groupId = null) else w
+                    },
+                )
+            }
+            return@runCatching
+        }
+
+        // Only clears groupId; never deletes the worker, attendance, money entries, or wage history.
+        firestore.collection("farms")
+            .document(farmId)
+            .collection("workers")
+            .document(workerId)
+            .update("groupId", null)
+            .awaitResult()
     }
 
     override suspend fun setWorkerDailyWage(

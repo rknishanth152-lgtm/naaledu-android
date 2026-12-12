@@ -87,7 +87,7 @@ data class Worker(
     val farmId: String,
     val name: String,
     val gender: Gender,
-    val groupId: String,
+    val groupId: String? = null,
     val dailyWagePaise: Long,
     val status: WorkerStatus = WorkerStatus.ACTIVE,
     val photoVersion: Int = 0,
@@ -111,7 +111,7 @@ data class WorkerWageHistory(
 /** 6. WorkerGroupHistory — which group (and gender) applies from [validFrom]. */
 data class WorkerGroupHistory(
     val workerId: String,
-    val groupId: String,
+    val groupId: String?,
     val gender: Gender,
     val validFrom: LocalDate,
 )

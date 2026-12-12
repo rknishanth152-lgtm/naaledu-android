@@ -212,7 +212,6 @@
     <string name="group_name_hint">For example, Pudur group</string>
     <string name="group_color_label">Colour</string>
     <string name="group_workers_count">%1$d workers</string>
-    <string name="group_delete_blocked">Move the workers to another group first.</string>
     <string name="group_color_violet">Violet</string>
     <string name="group_color_teal">Teal</string>
     <string name="group_color_orchid">Orchid</string>
@@ -228,7 +227,7 @@
     <string name="worker_step_gender">Man or woman?</string>
     <string name="gender_man">Man</string>
     <string name="gender_woman">Woman</string>
-    <string name="worker_step_group">Group</string>
+    <string name="worker_step_group">Group (optional)</string>
     <string name="worker_daily_wage">Daily wage: %1$s</string>
     <string name="worker_search_hint">Search workers</string>
     <string name="worker_stop">Stop: not coming</string>
@@ -292,7 +291,7 @@
         <item quantity="other">%1$d attendance records need your check</item>
     </plurals>
     <string name="home_conflict_action">Check now</string>
-    <string name="home_no_workers_hint">Add a group and workers in Workers &amp; Groups to begin.</string>
+    <string name="home_no_workers_hint">Add workers in Workers &amp; Groups to begin.</string>
     <string name="att_no_workers">No active workers yet.</string>
     <string name="att_undo_restored">Attendance undone</string>
     <string name="att_none_half">None</string>
@@ -315,7 +314,7 @@
     <string name="pay_unmarked_toast">Un-marked paid for %1$s</string>
     <string name="reg_empty">No active workers to show.</string>
     <string name="reg_worker_col">Worker</string>
-    <string name="wg_no_groups">Add a group first. Groups give each worker a colour.</string>
+    <string name="wg_no_groups">No groups yet. Groups are optional — use them to sort workers by colour.</string>
     <string name="wg_no_workers">No workers yet. Tap Add worker below.</string>
     <string name="worker_wizard_step">Step %1$d of 5</string>
     <string name="worker_reactivate">Mark as coming again</string>
@@ -343,4 +342,30 @@
     <string name="worker_wage_change">Change daily wage</string>
     <string name="worker_wage_change_note">Past weeks keep the old wage.</string>
     <string name="worker_wage_owner_note">Only the farm owner can change a worker\'s wage.</string>
+
+    <!-- Optional groups & Group Detail -->
+    <string name="group_none">No group</string>
+    <string name="group_none_hint">Keep ungrouped for now</string>
+    <string name="group_ungrouped">Ungrouped</string>
+    <string name="worker_step_group_hint">Groups are optional. You can add or change a worker\'s group anytime.</string>
+    <string name="group_detail_workers_title">Workers in this group</string>
+    <string name="group_detail_empty">No workers in this group yet. Tap Add workers below.</string>
+    <string name="group_add_workers">Add workers</string>
+    <string name="group_add_workers_title">Add to %1$s</string>
+    <string name="group_remove_worker">Remove</string>
+    <string name="group_worker_removed">Removed from group</string>
+    <string name="group_worker_restored">Added back to group</string>
+    <string name="group_picker_other_groups">In other groups</string>
+    <string name="group_picker_current_tag">Currently in %1$s</string>
+    <string name="group_picker_empty">All active workers are already in this group.</string>
+    <string name="group_picker_select_hint">Select workers to add</string>
+    <plurals name="group_picker_add_cta">
+        <item quantity="one">Add %1$d worker</item>
+        <item quantity="other">Add %1$d workers</item>
+    </plurals>
+    <string name="group_delete_confirm_empty">Delete \"%1$s\"?</string>
+    <plurals name="group_delete_confirm_with_workers">
+        <item quantity="one">Delete \"%1$s\"? Its %2$d worker will move to Ungrouped. Their wage and records are kept.</item>
+        <item quantity="other">Delete \"%1$s\"? Its %2$d workers will move to Ungrouped. Their wages and records are kept.</item>
+    </plurals>
 </resources>

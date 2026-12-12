@@ -91,14 +91,15 @@ data class FarmSessionState(
     val groupById: Map<String, Group>
         get() = groups.associateBy { it.id }
 
-    /** Active workers ordered by group name then worker name. */
+    /** Active workers ordered by named group (alphabetical), then ungrouped, then worker name. */
     val activeWorkersOrdered: List<Worker>
         get() {
             val gMap = groupById
             return workers
                 .filter { it.status == WorkerStatus.ACTIVE }
                 .sortedWith(
-                    compareBy<Worker> { gMap[it.groupId]?.name?.lowercase() ?: "\uFFFF" }
+                    compareBy<Worker> { it.groupId == null || it.groupId !in gMap }
+                        .thenBy { it.groupId?.let { id -> gMap[id]?.name?.lowercase() }.orEmpty() }
                         .thenBy { it.name.lowercase() },
                 )
         }

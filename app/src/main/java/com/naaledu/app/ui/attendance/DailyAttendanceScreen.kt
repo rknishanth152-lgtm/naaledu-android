@@ -86,6 +86,7 @@ import com.naaledu.app.core.designsystem.rememberReduceMotion
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.domain.model.AttendanceMark
+import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
 import java.time.LocalDate
@@ -425,6 +426,31 @@ private fun AttendanceStep1Content(
                     )
                 }
             }
+        } else if (uiState.hasGroups) {
+            uiState.sections.forEach { section ->
+                item(
+                    key = "att_grp_${section.groupId ?: "ungrouped"}",
+                    span = { GridItemSpan(gridColumns) },
+                    contentType = "group_header",
+                ) {
+                    GroupSectionHeader(
+                        groupName = section.groupName,
+                        groupColor = section.groupColor,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                items(
+                    items = section.tiles,
+                    key = { it.worker.id },
+                    contentType = { "worker_tile" },
+                ) { tile ->
+                    AttendanceWorkerGridTile(
+                        tile = tile,
+                        reduceMotion = reduceMotion,
+                        onClick = { onTapWorker(tile.worker.id) },
+                    )
+                }
+            }
         } else {
             items(
                 items = uiState.tiles,
@@ -599,7 +625,7 @@ private fun AttendanceWorkerGridTile(
         ) {
             WorkerAvatar(
                 name = tile.worker.name,
-                groupColor = NaaleduColors.group(tile.groupColor),
+                groupColor = NaaleduColors.groupOrNeutral(tile.groupColor),
                 contentDescription = null,
                 photoFile = tile.photoFile,
                 size = maxWidth,
@@ -825,7 +851,7 @@ private fun WorkerSummaryChip(
         Box {
             WorkerAvatar(
                 name = tile.worker.name,
-                groupColor = NaaleduColors.group(tile.groupColor),
+                groupColor = NaaleduColors.groupOrNeutral(tile.groupColor),
                 contentDescription = null,
                 photoFile = tile.photoFile,
                 size = 44.dp,

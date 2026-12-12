@@ -100,20 +100,33 @@ internal class FakeFarmRepository : FarmRepository {
         Result.failure<Group>(UnsupportedOperationException())
     override suspend fun updateGroup(farmId: String, groupId: String, name: String, color: GroupColor, actorRole: MemberRole) =
         Result.success(Unit)
-    override suspend fun deleteGroup(farmId: String, groupId: String, workersInGroup: Int, actorRole: MemberRole) = runCatching {
-        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.DELETE_GROUP)
-        check(workersInGroup == 0)
-    }
     val addedWorkers = mutableListOf<Worker>()
     val wageEdits = mutableListOf<Triple<String, Long, LocalDate>>()
+    val deletedGroups = mutableListOf<Pair<String, List<String>>>()
+    val assignedToGroups = mutableListOf<Pair<String, List<String>>>()
+    val removedFromGroupWorkerIds = mutableListOf<String>()
 
-    override suspend fun addWorker(farmId: String, name: String, gender: Gender, groupId: String, dailyWagePaise: Long, validFrom: LocalDate) =
+    override suspend fun deleteGroup(farmId: String, groupId: String, workerIdsInGroup: List<String>, actorRole: MemberRole) = runCatching {
+        RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.DELETE_GROUP)
+        deletedGroups += groupId to workerIdsInGroup
+        Unit
+    }
+
+    override suspend fun addWorker(farmId: String, name: String, gender: Gender, groupId: String?, dailyWagePaise: Long, validFrom: LocalDate) =
         runCatching {
             require(dailyWagePaise > 0)
             Worker("w-new-${addedWorkers.size}", farmId, name, gender, groupId, dailyWagePaise).also { addedWorkers += it }
         }
-    override suspend fun updateWorker(farmId: String, worker: Worker, newName: String, newGender: Gender, newGroupId: String, changeValidFrom: LocalDate) =
+    override suspend fun updateWorker(farmId: String, worker: Worker, newName: String, newGender: Gender, newGroupId: String?, changeValidFrom: LocalDate) =
         Result.success(Unit)
+    override suspend fun assignWorkersToGroup(farmId: String, groupId: String, workerIds: List<String>) = runCatching {
+        assignedToGroups += groupId to workerIds
+        Unit
+    }
+    override suspend fun removeWorkerFromGroup(farmId: String, workerId: String) = runCatching {
+        removedFromGroupWorkerIds += workerId
+        Unit
+    }
     override suspend fun setWorkerDailyWage(farmId: String, workerId: String, dailyWagePaise: Long, validFrom: LocalDate, actorRole: MemberRole) = runCatching {
         RolePolicy.requireAllowed(actorRole, OwnerOnlyAction.EDIT_WORKER_WAGE)
         wageEdits += Triple(workerId, dailyWagePaise, validFrom)

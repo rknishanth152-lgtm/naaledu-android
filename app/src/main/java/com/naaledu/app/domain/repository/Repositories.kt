@@ -102,7 +102,7 @@ interface FarmRepository {
     suspend fun deleteGroup(
         farmId: String,
         groupId: String,
-        workersInGroup: Int,
+        workerIdsInGroup: List<String>,
         actorRole: MemberRole,
     ): Result<Unit>
 
@@ -110,7 +110,7 @@ interface FarmRepository {
         farmId: String,
         name: String,
         gender: Gender,
-        groupId: String,
+        groupId: String?,
         dailyWagePaise: Long,
         validFrom: LocalDate,
     ): Result<Worker>
@@ -120,8 +120,21 @@ interface FarmRepository {
         worker: Worker,
         newName: String,
         newGender: Gender,
-        newGroupId: String,
+        newGroupId: String?,
         changeValidFrom: LocalDate,
+    ): Result<Unit>
+
+    /** Assigns one or more workers to [groupId] in a single batch (does not change wages). */
+    suspend fun assignWorkersToGroup(
+        farmId: String,
+        groupId: String,
+        workerIds: List<String>,
+    ): Result<Unit>
+
+    /** Removes a worker from their group (`groupId = null` ONLY — never deletes worker or records). */
+    suspend fun removeWorkerFromGroup(
+        farmId: String,
+        workerId: String,
     ): Result<Unit>
 
     /** Owner-only. Appends a WorkerWageHistory row from [validFrom]; never edits past rows. */

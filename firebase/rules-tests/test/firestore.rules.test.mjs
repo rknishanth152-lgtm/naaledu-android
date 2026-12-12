@@ -63,8 +63,8 @@ const membershipDoc = (farmId, role) => ({
 const groupDoc = (farmId, id, name = 'Paddy crew') => ({
   id, farmId, name, color: 'TEAL', active: true,
 });
-const workerDoc = (farmId, id, wage = 45000) => ({
-  id, farmId, name: `Worker ${id}`, gender: 'WOMAN', groupId: GROUP,
+const workerDoc = (farmId, id, wage = 45000, groupId = GROUP) => ({
+  id, farmId, name: `Worker ${id}`, gender: 'WOMAN', groupId,
   dailyWagePaise: wage, status: 'ACTIVE', photoVersion: 0,
 });
 const wageHistoryId = (workerId, validFrom, createdMs = T0) => `${workerId}_${validFrom}_${createdMs}`;
@@ -707,5 +707,76 @@ describe('24-hour invite security', () => {
   it('ALLOWS a farm member to create a 24h invite', async () => {
     const now = Date.now();
     await assertSucceeds(setDoc(doc(son(), 'invites/222333'), inviteDoc('222333', FARM_A, now, now + 24 * 3600_000)));
+  });
+});
+
+// =================================================================== 9. Optional groupId & membership
+
+describe('Optional worker groupId & group assignment', () => {
+  it('Member CAN create a worker with groupId: null + initial wage & group history in one batch', async () => {
+    const db = amma();
+    const b = writeBatch(db);
+    b.set(doc(db, farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, null));
+    b.set(doc(db, farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W2, OPEN_DATE))),
+      wageHistoryDoc(FARM_A, W2, 50000, OPEN_DATE));
+    b.set(doc(db, farmPath(FARM_A, 'workerGroupHistory', 'gh-w2')), {
+      farmId: FARM_A, workerId: W2, groupId: null, gender: 'WOMAN', validFrom: OPEN_DATE,
+    });
+    await assertSucceeds(b.commit());
+  });
+
+  it('Member CAN create a worker with groupId omitted', async () => {
+    const payload = workerDoc(FARM_A, W2, 50000, null);
+    delete payload.groupId;
+    await assertSucceeds(setDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), payload));
+  });
+
+  it('DENIES creating a worker with empty string, numeric, or oversized groupId', async () => {
+    await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, '')));
+    await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, 123)));
+    await assertFails(setDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)),
+      workerDoc(FARM_A, W2, 50000, 'g'.repeat(129))));
+  });
+
+  it('Member CAN assign an ungrouped worker to a group without changing their wage', async () => {
+    await seed(async (db) => setDoc(doc(db, farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, null)));
+    await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), { groupId: GROUP }));
+  });
+
+  it('Member CAN remove a worker from a group (groupId: null) without changing their wage', async () => {
+    await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), { groupId: null }));
+  });
+
+  it('Member CANNOT sneak a dailyWagePaise edit while assigning or removing groupId', async () => {
+    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W1)), {
+      groupId: null,
+      dailyWagePaise: 90000,
+    }));
+    await seed(async (db) => setDoc(doc(db, farmPath(FARM_A, 'workers', W2)), workerDoc(FARM_A, W2, 50000, null)));
+    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workers', W2)), {
+      groupId: GROUP,
+      dailyWagePaise: 90000,
+    }));
+  });
+
+  it('Owner CAN archive a group and unassign its workers (groupId: null) in one batch', async () => {
+    const db = son();
+    const b = writeBatch(db);
+    b.update(doc(db, farmPath(FARM_A, 'groups', GROUP)), { active: false });
+    b.update(doc(db, farmPath(FARM_A, 'workers', W1)), { groupId: null });
+    await assertSucceeds(b.commit());
+  });
+
+  it('Member CANNOT archive a group even while unassigning workers', async () => {
+    const db = amma();
+    const b = writeBatch(db);
+    b.update(doc(db, farmPath(FARM_A, 'groups', GROUP)), { active: false });
+    b.update(doc(db, farmPath(FARM_A, 'workers', W1)), { groupId: null });
+    await assertFails(b.commit());
+  });
+
+  it('Cross-farm Uncle CANNOT create an ungrouped worker or edit groupId on Farm A', async () => {
+    await assertFails(setDoc(doc(uncle(), farmPath(FARM_A, 'workers', 'wU')), workerDoc(FARM_A, 'wU', 50000, null)));
+    await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'workers', W1)), { groupId: null }));
   });
 });

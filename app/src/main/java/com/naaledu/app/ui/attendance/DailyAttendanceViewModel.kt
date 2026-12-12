@@ -32,12 +32,19 @@ enum class TapWorkerOutcome { MARKED, CLEARED, LOCKED }
 
 data class AttendanceWorkerTile(
     val worker: Worker,
-    val groupName: String,
-    val groupColor: GroupColor,
+    val groupName: String?,
+    val groupColor: GroupColor?,
     val photoFile: File?,
     val mark: AttendanceMark,
     val isLocked: Boolean,
     val hasConflict: Boolean,
+)
+
+data class AttendanceGroupSection(
+    val groupId: String?,
+    val groupName: String?,
+    val groupColor: GroupColor?,
+    val tiles: List<AttendanceWorkerTile>,
 )
 
 data class AttendanceConflictItem(
@@ -56,6 +63,8 @@ data class DailyAttendanceUiState(
     val today: LocalDate = LocalDate.now(),
     val activeMode: AttendanceMark = AttendanceMark.PRESENT,
     val tiles: List<AttendanceWorkerTile> = emptyList(),
+    val sections: List<AttendanceGroupSection> = emptyList(),
+    val hasGroups: Boolean = false,
     val lastWorkingDay: LastWorkingDay? = null,
     val conflicts: List<AttendanceConflictItem> = emptyList(),
     val isSaving: Boolean = false,
@@ -351,17 +360,34 @@ class DailyAttendanceViewModel @Inject constructor(
             } else {
                 effective
             }
-            val group = groupMap[worker.groupId]
+            val group = worker.groupId?.let { groupMap[it] }
             AttendanceWorkerTile(
                 worker = worker,
-                groupName = group?.name.orEmpty(),
-                groupColor = group?.color ?: GroupColor.VIOLET,
+                groupName = group?.name,
+                groupColor = group?.color,
                 photoFile = session.photoFiles[worker.id],
                 mark = mark,
                 isLocked = SettlementLocks.isLocked(worker.id, currentDate, session.settlementsWindow),
                 hasConflict = eval?.hasConflict == true,
             )
         }
+
+        val sections = tiles
+            .groupBy { tile -> tile.worker.groupId?.takeIf { it in groupMap } }
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String?, List<AttendanceWorkerTile>>> { it.key == null }
+                    .thenBy { it.key?.let { id -> groupMap[id]?.name?.lowercase() }.orEmpty() },
+            )
+            .map { (groupId, groupTiles) ->
+                val group = groupId?.let { groupMap[it] }
+                AttendanceGroupSection(
+                    groupId = groupId,
+                    groupName = group?.name,
+                    groupColor = group?.color,
+                    tiles = groupTiles.sortedBy { it.worker.name.lowercase() },
+                )
+            }
 
         // Last working day selector (14-day lookback, active workers only)
         val effectiveByDate: Map<LocalDate, Map<String, AttendanceMark>> = allAttendance
@@ -404,6 +430,8 @@ class DailyAttendanceViewModel @Inject constructor(
                 selectedDate = currentDate,
                 today = session.today,
                 tiles = tiles,
+                sections = sections,
+                hasGroups = session.groups.isNotEmpty(),
                 lastWorkingDay = lastWorkingDay,
                 conflicts = conflicts,
                 isOwner = session.isOwner,

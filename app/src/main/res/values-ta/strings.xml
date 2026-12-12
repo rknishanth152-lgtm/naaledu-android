@@ -212,7 +212,6 @@
     <string name="group_name_hint">எ.கா. புதூர் குழு</string>
     <string name="group_color_label">நிறம்</string>
     <string name="group_workers_count">%1$d ஆட்கள்</string>
-    <string name="group_delete_blocked">முதலில் ஆட்களை வேறு குழுவுக்கு மாற்றுங்கள்.</string>
     <string name="group_color_violet">ஊதா</string>
     <string name="group_color_teal">கடல் பச்சை</string>
     <string name="group_color_orchid">செவ்வூதா</string>
@@ -228,7 +227,7 @@
     <string name="worker_step_gender">ஆணா, பெண்ணா?</string>
     <string name="gender_man">ஆண்</string>
     <string name="gender_woman">பெண்</string>
-    <string name="worker_step_group">குழு</string>
+    <string name="worker_step_group">குழு (விருப்பம்)</string>
     <string name="worker_daily_wage">தினக் கூலி: %1$s</string>
     <string name="worker_search_hint">ஆட்களைத் தேடு</string>
     <string name="worker_stop">நிறுத்து: வருவதில்லை</string>
@@ -292,7 +291,7 @@
         <item quantity="other">%1$d வருகைப் பதிவுகளைச் சரிபார்க்க வேண்டும்</item>
     </plurals>
     <string name="home_conflict_action">இப்போது சரிபார்</string>
-    <string name="home_no_workers_hint">தொடங்க ஆட்கள் &amp; குழுக்கள் பகுதியில் குழுவையும் ஆட்களையும் சேருங்கள்.</string>
+    <string name="home_no_workers_hint">தொடங்க ஆட்கள் &amp; குழுக்கள் பகுதியில் ஆட்களைச் சேருங்கள்.</string>
     <string name="att_no_workers">செயலில் உள்ள ஆட்கள் இன்னும் இல்லை.</string>
     <string name="att_undo_restored">வருகை திரும்பப் பெறப்பட்டது</string>
     <string name="att_none_half">யாரும் இல்லை</string>
@@ -315,7 +314,7 @@
     <string name="pay_unmarked_toast">%1$s-க்கு கொடுத்தது நீக்கப்பட்டது</string>
     <string name="reg_empty">காட்ட ஆட்கள் இல்லை.</string>
     <string name="reg_worker_col">ஆள்</string>
-    <string name="wg_no_groups">முதலில் ஒரு குழுவைச் சேர்க்கவும். குழு ஒவ்வொரு தொழிலாளிக்கும் ஒரு நிறம் தரும்.</string>
+    <string name="wg_no_groups">இன்னும் குழுக்கள் இல்லை. குழுக்கள் விருப்பத்திற்குரியவை — ஆட்களை நிறத்தால் பிரிக்கப் பயன்படுத்தலாம்.</string>
     <string name="wg_no_workers">இன்னும் ஆட்கள் இல்லை. கீழே ஆளைச் சேர் என்பதைத் தொடவும்.</string>
     <string name="worker_wizard_step">படி %1$d / 5</string>
     <string name="worker_reactivate">மீண்டும் வருகிறார் எனக் குறி</string>
@@ -343,4 +342,30 @@
     <string name="worker_wage_change">தினக் கூலியை மாற்று</string>
     <string name="worker_wage_change_note">முந்தைய வாரங்கள் பழைய கூலியிலேயே இருக்கும்.</string>
     <string name="worker_wage_owner_note">பண்ணை உரிமையாளர் மட்டுமே தொழிலாளியின் கூலியை மாற்ற முடியும்.</string>
+
+    <!-- Optional groups & Group Detail -->
+    <string name="group_none">குழு இல்லை</string>
+    <string name="group_none_hint">இப்போதைக்கு குழு இல்லாமல் வை</string>
+    <string name="group_ungrouped">குழு இல்லாதவர்கள்</string>
+    <string name="worker_step_group_hint">குழு விருப்பத்திற்குரியது. எப்போது வேண்டுமானாலும் குழுவில் சேர்க்கலாம் அல்லது மாற்றலாம்.</string>
+    <string name="group_detail_workers_title">இந்தக் குழுவில் உள்ள ஆட்கள்</string>
+    <string name="group_detail_empty">இந்தக் குழுவில் இன்னும் ஆட்கள் இல்லை. கீழே ஆட்களைச் சேர் என்பதைத் தொடவும்.</string>
+    <string name="group_add_workers">ஆட்களைச் சேர்</string>
+    <string name="group_add_workers_title">%1$s-இல் சேர்</string>
+    <string name="group_remove_worker">நீக்கு</string>
+    <string name="group_worker_removed">குழுவிலிருந்து நீக்கப்பட்டது</string>
+    <string name="group_worker_restored">மீண்டும் குழுவில் சேர்க்கப்பட்டது</string>
+    <string name="group_picker_other_groups">வேறு குழுக்களில் உள்ளவர்கள்</string>
+    <string name="group_picker_current_tag">தற்போது: %1$s</string>
+    <string name="group_picker_empty">செயலில் உள்ள எல்லா ஆட்களும் ஏற்கனவே இந்தக் குழுவில் உள்ளனர்.</string>
+    <string name="group_picker_select_hint">சேர்க்க ஆட்களைத் தேர்ந்தெடு</string>
+    <plurals name="group_picker_add_cta">
+        <item quantity="one">%1$d ஆளைச் சேர்</item>
+        <item quantity="other">%1$d ஆட்களைச் சேர்</item>
+    </plurals>
+    <string name="group_delete_confirm_empty">\"%1$s\" குழுவை நீக்கவா?</string>
+    <plurals name="group_delete_confirm_with_workers">
+        <item quantity="one">\"%1$s\" குழுவை நீக்கவா? இதன் %2$d ஆள் \"குழு இல்லாதவர்கள்\" பிரிவுக்குச் செல்வார். கூலியும் பதிவுகளும் அப்படியே இருக்கும்.</item>
+        <item quantity="other">\"%1$s\" குழுவை நீக்கவா? இதன் %2$d ஆட்கள் \"குழு இல்லாதவர்கள்\" பிரிவுக்குச் செல்வார்கள். கூலியும் பதிவுகளும் அப்படியே இருக்கும்.</item>
+    </plurals>
 </resources>

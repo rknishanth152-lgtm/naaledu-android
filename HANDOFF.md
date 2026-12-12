@@ -1,10 +1,10 @@
 # Naaledu Handoff — after the Release-Readiness Audit
 
-Branch: `master` (last Run 3 commit `2ae021c`). Runs 1–3 are done: foundation, Spark Firebase sync and 6 screens, the Sunlit Field Ledger redesign, per-worker daily wages (§5), and Run 3's verification gates (§6). The final release-readiness audit (§6a) adds on-device UI polish, `COMPOSE-AUDIT-REPORT.md` and `SECURITY-AUDIT.md`.
-All strings in `res/values/strings.xml` + `res/values-ta/strings.xml` (307 matched keys; never `"village"`/`"கிராமம்"`). Hex colours only in `NaaleduColors.kt` (drawables use `res/values/colors.xml`).
+Branch: `master` (previous commit `44c2187`). Runs 1–3, the release-readiness audit (§6a), and Optional Worker Groups & Clickable Group Detail (§6b) are done: foundation, Spark Firebase sync and 6 screens, the Sunlit Field Ledger redesign, per-worker daily wages (§5), optional worker groups with Group Detail management (§6b), and all verification gates (§6).
+All strings in `res/values/strings.xml` + `res/values-ta/strings.xml` (324 matched keys/plurals; never `"village"`/`"கிராமம்"`). Hex colours only in `NaaleduColors.kt` (drawables use `res/values/colors.xml`).
 
 ## 1. Design System (`app/src/main/java/com/naaledu/app/core/designsystem/`)
-- `NaaleduColors.kt` — palette + `SemanticState` (unchanged).
+- `NaaleduColors.kt` — palette + `SemanticState` + `UngroupedStone` / `groupOrNeutral()` fallback for ungrouped workers.
 - `NaaleduIcons.kt` — `@Composable` getters loading `res/drawable` vectors via `ImageVector.vectorResource` (one source of truth); `forState()` is composable.
 - `NaaleduCraft.kt` (new) — `NaaleduShape` (Tile 18 / Key 14 / Photo 14 / Segment 12 / Tag 8), `TactileSurface` (1.5dp edge + 3dp lip, press-sink via `graphicsLayer`, no shadows), `SegmentedToggle`, `CornerStampBadge`, `LedgerRule`, `SectionLabel`, `IconWell`, `LedgerStat`, `NaaleduLogo`.
 - `NaaleduComponents.kt` — `StateBadge` is a crisp 8dp tag; `WorkerAvatar(square = true)` = 14dp rounded-square photo with 3dp group frame.
@@ -26,7 +26,7 @@ All strings in `res/values/strings.xml` + `res/values-ta/strings.xml` (307 match
 - Give / Cut Money (`money/MoneyScreen.kt`): see §4.
 - Weekly Pay (`pay/WeeklyPayScreen.kt`): status spine per card — Unpaid (white/blue), Conflict-blocked (orange edge + amount), Paid/Locked (paper/green + lock); ruled breakdown, double-rule summary. The header's total + "paid x of y" badge sit in a `FlowRow` (Run 3 fix: in a `Row`, Tamil at 1.3x squeezed the badge to 0dp).
 - Week Register (`register/WeekRegisterScreen.kt`): ruled notebook page — column hairlines, header double rule, red margin line, bold X / 1/2 / – marks. Still zero clickable cells.
-- Workers & Groups (`workers/WorkersGroupsScreen.kt`): photo-forward tiles showing each worker's wage, groups as ruled rows (name, colour, worker count), 3×2 labelled 52dp colour swatches, 5-step wizard progress rail.
+- Workers & Groups (`workers/WorkersGroupsScreen.kt`, `workers/GroupDetailView.kt`): photo-forward tiles grouped by section (+ `"Ungrouped"` when groups exist) showing each worker's wage; clickable groups tab rows opening Group Detail (name, colour badge, worker count, Owner Edit/Delete group, assigned workers with `>=48dp` Remove + 5s Undo, and `>=56dp` Add workers multi-select picker listing ungrouped workers first); 3×2 labelled 52dp colour swatches; 5-step wizard with optional Group step (`"No group"` choice, works with 0 groups).
 
 ## 4. Money Screen — Native Keyboard
 - On-screen keypad removed (`CustomRupeeNumpad`, `NumpadKey`, `money_key_*` strings deleted).
@@ -114,6 +114,16 @@ Gates after the audit:
 
 The optional `mobile-mcp`, `android-development` and `security-audit-skills` skills were not installed. The on-device walk used `adb screencap` and `uiautomator`.
 
+## 6b. Optional Worker Groups & Clickable Group Detail (2026-12-12)
+- **Domain & Data:** `Worker.groupId: String? = null` and `WorkerGroupHistory.groupId: String?`. `PayCalculator`, `WageResolver`, and all attendance/money/settlement flows work identically whether `groupId` is null or set. Added `assignWorkersToGroup(farmId, groupId, workerIds)` (batched) and `removeWorkerFromGroup(farmId, workerId)` (sets `groupId = null` ONLY, with 5s `UndoManager` restore). Deleting/archiving a group is Owner-only and unassigns its workers (`groupId = null`) in a batch instead of blocking. `DemoSandbox.kt` now includes an active ungrouped worker (`Muthu`, ₹520/day).
+- **Firestore Rules (`firebase/firestore.rules`):** `isValidWorker` and `isValidWorkerGroupHistory` allow `groupId == null` or omitted while still rejecting empty strings, non-strings, and strings >128 chars. Members can assign/remove `groupId` while `dailyWagePaise` edits and `groups` writes remain strictly Owner-only. Added 9 emulator tests (126 passing total).
+- **UI & i18n:** Neutral warm-stone frame (`NaaleduColors.UngroupedStone` via `groupOrNeutral`) for ungrouped workers; `"Ungrouped"` / `"குழு இல்லாதவர்கள்"` section after named groups across Daily Attendance, Money picker, Weekly Pay, Week Register, and Workers tab (omitted when 0 groups exist); Add Worker wizard Step 4 + Edit Worker dialog offer `"No group"` / `"குழு இல்லை"` and work with 0 groups; tapping any group opens `GroupDetailView` (`Edit group` incl. delete/archive for Owner, assigned workers with `>=48dp` `Remove` + 5s Undo, and `>=56dp` `Add workers` multi-select picker listing ungrouped workers first, then other-group workers with current group tag).
+- **Gates:**
+  - `./gradlew testDebugUnitTest`: **67 tests, 0 failures** (58 domain/ViewModel + 9 Robolectric Tamil 1.3x Compose UI tests).
+  - `./gradlew lintDebug`: **0 errors, 47 warnings (0 new), 0 `MissingTranslation`**, 324 matched EN/TA keys, 0 `village`/`கிராமம்`.
+  - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: **126 passing**.
+  - `./gradlew assembleDebug` + installed on connected vivo phone via `adb install -r`.
+
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell
 $env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/dev/naaledu-android/.gradle/udtmp"
@@ -136,4 +146,4 @@ $adb = "C:\Users\RK NISHANTH\AppData\Local\Android\Sdk\platform-tools\adb.exe"
 & $adb install -r c:\dev\naaledu-android\app\build\outputs\apk\debug\app-debug.apk
 & $adb shell am start -n com.naaledu.app/.MainActivity
 ```
-Debug demo: Onboarding → "Preview all 6 screens (Demo)" (in-memory data, resets on app restart). Last installed on vivo T3 Pro 5G (V2404) before Run 3; the Weekly Pay header fix is not on the phone yet.
+Debug demo: Onboarding → "Preview all 6 screens (Demo)" (in-memory data, resets on app restart). Latest debug APK with Optional Worker Groups & Group Detail installed on the connected phone (`adb-10BF5408XT007AD-l5kS81`).

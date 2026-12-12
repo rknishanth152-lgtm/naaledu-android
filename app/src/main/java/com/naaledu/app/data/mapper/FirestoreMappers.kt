@@ -176,7 +176,7 @@ internal object FirestoreMappers {
     fun toWorker(doc: DocumentSnapshot, farmIdFallback: String): Worker? {
         if (!doc.exists()) return null
         val name = doc.getString("name") ?: return null
-        val groupId = doc.getString("groupId") ?: return null
+        val groupId = doc.getString("groupId")?.takeIf { it.isNotBlank() }
         val gender = runCatching { Gender.valueOf(doc.getString("gender") ?: "MAN") }.getOrDefault(Gender.MAN)
         val status = runCatching { WorkerStatus.valueOf(doc.getString("status") ?: "ACTIVE") }
             .getOrDefault(WorkerStatus.ACTIVE)
@@ -206,7 +206,7 @@ internal object FirestoreMappers {
     fun toWorkerGroupHistory(doc: DocumentSnapshot): WorkerGroupHistory? {
         if (!doc.exists()) return null
         val workerId = doc.getString("workerId") ?: return null
-        val groupId = doc.getString("groupId") ?: return null
+        val groupId = doc.getString("groupId")?.takeIf { it.isNotBlank() }
         val gender = runCatching { Gender.valueOf(doc.getString("gender") ?: "MAN") }.getOrDefault(Gender.MAN)
         val validFrom = doc.getString("validFrom")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?: return null
@@ -218,7 +218,7 @@ internal object FirestoreMappers {
         )
     }
 
-    fun workerGroupHistoryToMap(farmId: String, history: WorkerGroupHistory): Map<String, Any> = mapOf(
+    fun workerGroupHistoryToMap(farmId: String, history: WorkerGroupHistory): Map<String, Any?> = mapOf(
         "farmId" to farmId,
         "workerId" to history.workerId,
         "groupId" to history.groupId,

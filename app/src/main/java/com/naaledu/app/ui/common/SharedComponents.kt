@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -225,15 +226,47 @@ fun SyncStatusLine(
 
 @Composable
 fun GroupColorDot(
-    color: GroupColor,
+    color: GroupColor?,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .size(14.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(NaaleduColors.group(color)),
+            .background(NaaleduColors.groupOrNeutral(color)),
     )
+}
+
+/** Section header for a named group or the Ungrouped fallback (warm stone bar). */
+@Composable
+fun GroupSectionHeader(
+    groupName: String?,
+    groupColor: GroupColor?,
+    modifier: Modifier = Modifier,
+    count: Int? = null,
+) {
+    val label = groupName ?: stringResource(R.string.group_ungrouped)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(6.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(NaaleduColors.groupOrNeutral(groupColor)),
+        )
+        Text(
+            text = if (count != null) "$label ($count)" else label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (groupName == null) NaaleduColors.InkSecondary else NaaleduColors.InkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** Simple 3-option "From which date?" picker (Today / Start of this week / Tomorrow). */

@@ -295,27 +295,30 @@ fun WeekRegisterScreen(
                         RuleLine(NaaleduColors.BorderStrong)
 
                         uiState.sections.forEach { section ->
-                            Row(
-                                modifier = Modifier
-                                    .width(tableWidth())
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
+                            if (section.groupId != null || uiState.hasGroups) {
+                                val sectionAccent = NaaleduColors.groupOrNeutral(section.groupColor)
+                                Row(
                                     modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(NaaleduColors.group(section.groupColor)),
-                                )
-                                Text(
-                                    text = section.groupName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NaaleduColors.group(section.groupColor),
-                                )
+                                        .width(tableWidth())
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(sectionAccent),
+                                    )
+                                    Text(
+                                        text = section.groupName ?: stringResource(R.string.group_ungrouped),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = sectionAccent,
+                                    )
+                                }
+                                RuleLine(NaaleduColors.BorderHairline)
                             }
-                            RuleLine(NaaleduColors.BorderHairline)
 
                             section.rows.forEach { row ->
                                 LedgerRow(height = 44.dp) {

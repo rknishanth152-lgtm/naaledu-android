@@ -78,6 +78,7 @@ import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.core.i18n.RupeeFormatter
+import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
 import java.time.LocalDate
 
@@ -201,25 +202,15 @@ fun WeeklyPayScreen(
                 }
             } else {
                 uiState.sections.forEach { section ->
-                    item(key = "grp_${section.groupId}", contentType = "group_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    if (section.groupId != null || uiState.hasGroups) {
+                        item(
+                            key = "grp_${section.groupId ?: "ungrouped"}",
+                            contentType = "group_header",
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(6.dp)
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(NaaleduColors.group(section.groupColor)),
-                            )
-                            Text(
-                                text = section.groupName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NaaleduColors.InkPrimary,
+                            GroupSectionHeader(
+                                groupName = section.groupName,
+                                groupColor = section.groupColor,
+                                modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -574,7 +565,7 @@ private fun WeeklyPayWorkerCard(
             ) {
                 WorkerAvatar(
                     name = item.worker.name,
-                    groupColor = NaaleduColors.group(item.groupColor),
+                    groupColor = NaaleduColors.groupOrNeutral(item.groupColor),
                     contentDescription = null,
                     photoFile = item.photoFile,
                     size = 52.dp,

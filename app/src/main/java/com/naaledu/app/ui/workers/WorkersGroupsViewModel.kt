@@ -27,6 +27,7 @@ import com.naaledu.app.domain.repository.FarmRepository
 import com.naaledu.app.domain.repository.MoneyAndSettlementRepository
 import com.naaledu.app.domain.repository.PhotoTooLargeException
 import com.naaledu.app.domain.repository.WorkerPhotoRepository
+import com.naaledu.app.ui.common.UndoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,11 +47,27 @@ data class GroupListItem(
 
 data class WorkerCardItem(
     val worker: Worker,
-    val groupName: String,
-    val groupColor: GroupColor,
+    val groupName: String?,
+    val groupColor: GroupColor?,
     val currentDailyWagePaise: Long?,
     val photoFile: File?,
 )
+
+data class WorkersGroupSection(
+    val groupId: String?,
+    val groupName: String?,
+    val groupColor: GroupColor?,
+    val workers: List<WorkerCardItem>,
+)
+
+data class GroupDetailState(
+    val group: Group,
+    val workers: List<WorkerCardItem>,
+    val pickerUngroupedCandidates: List<WorkerCardItem>,
+    val pickerOtherGroupCandidates: List<WorkerCardItem>,
+) {
+    val workerCount: Int get() = workers.size
+}
 
 data class WorkerDetailState(
     val item: WorkerCardItem,
@@ -86,7 +103,9 @@ data class WorkersGroupsUiState(
     val selectedTab: Int = 0, // 0=Workers, 1=Groups, 2=Family phones
     val searchQuery: String = "",
     val activeWorkers: List<WorkerCardItem> = emptyList(),
+    val activeWorkerSections: List<WorkersGroupSection> = emptyList(),
     val notComingWorkers: List<WorkerCardItem> = emptyList(),
+    val hasGroups: Boolean = false,
     val groups: List<GroupListItem> = emptyList(),
     val members: List<Member> = emptyList(),
     val currentUid: String = "",
@@ -95,6 +114,7 @@ data class WorkersGroupsUiState(
     val today: LocalDate = LocalDate.now(),
     val weekStart: LocalDate = LocalDate.now(),
     val workerDetail: WorkerDetailState? = null,
+    val groupDetail: GroupDetailState? = null,
     val wizard: AddWorkerWizardState? = null,
     val inviteDisplay: InviteDisplayState? = null,
     val isGeneratingInvite: Boolean = false,
@@ -108,12 +128,14 @@ class WorkersGroupsViewModel @Inject constructor(
     private val farmRepository: FarmRepository,
     private val moneyRepository: MoneyAndSettlementRepository,
     private val photoRepository: WorkerPhotoRepository,
+    private val undoManager: UndoManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WorkersGroupsUiState())
     val uiState: StateFlow<WorkersGroupsUiState> = _uiState.asStateFlow()
 
     private var selectedWorkerDetailId: String? = null
+    private var selectedGroupDetailId: String? = null
     private var fetchedWorkerHistory: List<MoneyEntry> = emptyList()
     private var initializedTab: Int? = null
 
@@ -144,19 +166,14 @@ class WorkersGroupsViewModel @Inject constructor(
         _uiState.update { it.copy(messageRes = null) }
     }
 
-    // ---- 4-Step Add Worker Wizard ----
+    // ---- 5-Step Add Worker Wizard ----
 
     fun startAddWorkerWizard() {
-        val groups = _uiState.value.groups
-        if (groups.isEmpty()) {
-            _uiState.update { it.copy(selectedTab = 1, messageRes = R.string.wg_no_groups) }
-            return
-        }
         _uiState.update {
             it.copy(
                 wizard = AddWorkerWizardState(
                     step = 1,
-                    selectedGroupId = groups.firstOrNull()?.group?.id,
+                    selectedGroupId = null,
                 ),
                 messageRes = null,
             )
@@ -206,7 +223,7 @@ class WorkersGroupsViewModel @Inject constructor(
         }
     }
 
-    fun wizardSelectGroup(groupId: String) {
+    fun wizardSelectGroup(groupId: String?) {
         _uiState.update { state ->
             state.copy(wizard = state.wizard?.copy(selectedGroupId = groupId, errorRes = null))
         }
@@ -238,7 +255,6 @@ class WorkersGroupsViewModel @Inject constructor(
         val wizard = _uiState.value.wizard ?: return
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        val groupId = wizard.selectedGroupId ?: return
         if (wizard.isBusy) return
         if (wizard.name.trim().isEmpty()) {
             _uiState.update { it.copy(wizard = wizard.copy(step = 2, errorRes = R.string.error_name_required)) }
@@ -258,7 +274,7 @@ class WorkersGroupsViewModel @Inject constructor(
                 farmId = farmId,
                 name = wizard.name.trim(),
                 gender = wizard.gender,
-                groupId = groupId,
+                groupId = wizard.selectedGroupId,
                 dailyWagePaise = wageRupees * PAISE_PER_RUPEE,
                 validFrom = session.currentWeek.start,
             ).fold(
@@ -308,7 +324,7 @@ class WorkersGroupsViewModel @Inject constructor(
         worker: Worker,
         newName: String,
         newGender: Gender,
-        newGroupId: String,
+        newGroupId: String?,
         effectiveFrom: LocalDate,
     ) {
         val farmId = sessionSource.state.value.activeFarmId ?: return
@@ -408,6 +424,56 @@ class WorkersGroupsViewModel @Inject constructor(
         }
     }
 
+    // ---- Group Detail & Membership ----
+
+    fun openGroupDetail(groupId: String) {
+        selectedGroupDetailId = groupId
+        _uiState.update { it.copy(messageRes = null) }
+        rebuildState(sessionSource.state.value)
+    }
+
+    fun closeGroupDetail() {
+        selectedGroupDetailId = null
+        _uiState.update { it.copy(groupDetail = null) }
+    }
+
+    fun assignWorkersToGroup(groupId: String, workerIds: List<String>) {
+        val farmId = sessionSource.state.value.activeFarmId ?: return
+        if (workerIds.isEmpty()) return
+        viewModelScope.launch {
+            farmRepository.assignWorkersToGroup(
+                farmId = farmId,
+                groupId = groupId,
+                workerIds = workerIds,
+            ).onFailure {
+                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            }
+        }
+    }
+
+    fun removeWorkerFromGroup(workerId: String) {
+        val session = sessionSource.state.value
+        val farmId = session.activeFarmId ?: return
+        val previousGroupId = session.workers.firstOrNull { it.id == workerId }?.groupId
+        viewModelScope.launch {
+            farmRepository.removeWorkerFromGroup(
+                farmId = farmId,
+                workerId = workerId,
+            ).onSuccess {
+                if (previousGroupId != null) {
+                    undoManager.show(
+                        messageRes = R.string.group_worker_removed,
+                        undoneMessageRes = R.string.group_worker_restored,
+                    ) {
+                        farmRepository.assignWorkersToGroup(farmId, previousGroupId, listOf(workerId))
+                    }
+                }
+            }.onFailure {
+                _uiState.update { it.copy(messageRes = R.string.error_generic) }
+            }
+        }
+    }
+
     // ---- Groups CRUD (Owner-only) ----
 
     fun addGroup(name: String, color: GroupColor) {
@@ -454,17 +520,21 @@ class WorkersGroupsViewModel @Inject constructor(
     fun deleteGroup(item: GroupListItem) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
-        if (item.workerCount > 0) {
-            _uiState.update { it.copy(messageRes = R.string.group_delete_blocked) }
-            return
-        }
+        val workerIdsInGroup = session.workers
+            .filter { it.groupId == item.group.id }
+            .map { it.id }
         viewModelScope.launch {
             farmRepository.deleteGroup(
                 farmId = farmId,
                 groupId = item.group.id,
-                workersInGroup = item.workerCount,
+                workerIdsInGroup = workerIdsInGroup,
                 actorRole = session.currentRole,
-            ).onFailure { err ->
+            ).onSuccess {
+                if (selectedGroupDetailId == item.group.id) {
+                    selectedGroupDetailId = null
+                    _uiState.update { it.copy(groupDetail = null) }
+                }
+            }.onFailure { err ->
                 val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
                 _uiState.update { it.copy(messageRes = res) }
             }
@@ -530,11 +600,11 @@ class WorkersGroupsViewModel @Inject constructor(
         val query = _uiState.value.searchQuery.trim().lowercase()
 
         fun Worker.toCard(): WorkerCardItem {
-            val g = groupMap[groupId]
+            val g = groupId?.let { groupMap[it] }
             return WorkerCardItem(
                 worker = this,
-                groupName = g?.name.orEmpty(),
-                groupColor = g?.color ?: GroupColor.VIOLET,
+                groupName = g?.name,
+                groupColor = g?.color,
                 currentDailyWagePaise = wageResolver.dayWagePaise(this, session.today),
                 photoFile = session.photoFiles[id],
             )
@@ -543,12 +613,58 @@ class WorkersGroupsViewModel @Inject constructor(
         val activeCards = session.activeWorkersOrdered
             .filter { query.isEmpty() || it.name.lowercase().contains(query) }
             .map { it.toCard() }
+        val activeSections = activeCards
+            .groupBy { card -> card.worker.groupId?.takeIf { it in groupMap } }
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String?, List<WorkerCardItem>>> { it.key == null }
+                    .thenBy { it.key?.let { id -> groupMap[id]?.name?.lowercase() }.orEmpty() },
+            )
+            .map { (groupId, cards) ->
+                val g = groupId?.let { groupMap[it] }
+                WorkersGroupSection(
+                    groupId = groupId,
+                    groupName = g?.name,
+                    groupColor = g?.color,
+                    workers = cards.sortedBy { it.worker.name.lowercase() },
+                )
+            }
         val notComingCards = session.notComingWorkersOrdered
             .filter { query.isEmpty() || it.name.lowercase().contains(query) }
             .map { it.toCard() }
 
         val groupItems = session.groups.map { group ->
             GroupListItem(group = group, workerCount = session.workers.count { it.groupId == group.id })
+        }
+
+        val groupDetail = selectedGroupDetailId?.let { gid ->
+            val group = session.groups.firstOrNull { it.id == gid } ?: return@let null
+            val assignedWorkers = session.workers
+                .filter { it.groupId == gid }
+                .sortedWith(
+                    compareBy<Worker> { it.status != WorkerStatus.ACTIVE }
+                        .thenBy { it.name.lowercase() },
+                )
+                .map { it.toCard() }
+            val activeNotInGroup = session.workers
+                .filter { it.status == WorkerStatus.ACTIVE && it.groupId != gid }
+            val ungroupedCandidates = activeNotInGroup
+                .filter { it.groupId == null || it.groupId !in groupMap }
+                .sortedBy { it.name.lowercase() }
+                .map { it.toCard() }
+            val otherGroupCandidates = activeNotInGroup
+                .filter { it.groupId != null && it.groupId in groupMap }
+                .sortedWith(
+                    compareBy<Worker> { it.groupId?.let { id -> groupMap[id]?.name?.lowercase() }.orEmpty() }
+                        .thenBy { it.name.lowercase() },
+                )
+                .map { it.toCard() }
+            GroupDetailState(
+                group = group,
+                workers = assignedWorkers,
+                pickerUngroupedCandidates = ungroupedCandidates,
+                pickerOtherGroupCandidates = otherGroupCandidates,
+            )
         }
 
         val detail = selectedWorkerDetailId?.let { id ->
@@ -589,7 +705,9 @@ class WorkersGroupsViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeWorkers = activeCards,
+                activeWorkerSections = activeSections,
                 notComingWorkers = notComingCards,
+                hasGroups = session.groups.isNotEmpty(),
                 groups = groupItems,
                 members = session.members,
                 currentUid = session.authUser?.uid.orEmpty(),
@@ -598,6 +716,7 @@ class WorkersGroupsViewModel @Inject constructor(
                 today = session.today,
                 weekStart = session.currentWeek.start,
                 workerDetail = detail,
+                groupDetail = groupDetail,
             )
         }
     }

@@ -31,9 +31,9 @@ data class RegisterWorkerRow(
 )
 
 data class RegisterGroupSection(
-    val groupId: String,
-    val groupName: String,
-    val groupColor: GroupColor,
+    val groupId: String?,
+    val groupName: String?,
+    val groupColor: GroupColor?,
     val rows: List<RegisterWorkerRow>,
 )
 
@@ -43,6 +43,7 @@ data class WeekRegisterUiState(
     val today: LocalDate = LocalDate.now(),
     val settleDay: DayOfWeek = DayOfWeek.SATURDAY,
     val canGoNext: Boolean = false,
+    val hasGroups: Boolean = false,
     val sections: List<RegisterGroupSection> = emptyList(),
     /** Daily totals in half-day units so both full and half days are represented accurately. */
     val dailyTotalHalfUnits: List<Int> = List(7) { 0 },
@@ -147,11 +148,14 @@ class WeekRegisterViewModel @Inject constructor(
         val dailyUnits = IntArray(days.size)
 
         val sections = workersToShow
-            .groupBy { it.groupId }
+            .groupBy { worker -> worker.groupId?.takeIf { it in groupMap } }
             .entries
-            .sortedBy { groupMap[it.key]?.name?.lowercase() ?: "\uFFFF" }
+            .sortedWith(
+                compareBy<Map.Entry<String?, List<com.naaledu.app.domain.model.Worker>>> { it.key == null }
+                    .thenBy { it.key?.let { id -> groupMap[id]?.name?.lowercase() }.orEmpty() },
+            )
             .map { (groupId, groupWorkers) ->
-                val group = groupMap[groupId]
+                val group = groupId?.let { groupMap[it] }
                 val rows = groupWorkers
                     .sortedBy { it.name.lowercase() }
                     .map { worker ->
@@ -184,8 +188,8 @@ class WeekRegisterViewModel @Inject constructor(
                     }
                 RegisterGroupSection(
                     groupId = groupId,
-                    groupName = group?.name.orEmpty(),
-                    groupColor = group?.color ?: GroupColor.VIOLET,
+                    groupName = group?.name,
+                    groupColor = group?.color,
                     rows = rows,
                 )
             }
@@ -197,6 +201,7 @@ class WeekRegisterViewModel @Inject constructor(
                 today = today,
                 settleDay = session.settleDay,
                 canGoNext = canGoNext,
+                hasGroups = session.groups.isNotEmpty(),
                 sections = sections,
                 dailyTotalHalfUnits = dailyUnits.toList(),
             )

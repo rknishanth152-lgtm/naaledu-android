@@ -120,11 +120,12 @@ class DemoSandbox @Inject constructor() {
         val ponnan = Worker("w-ponnan", farmId, "Ponnan", Gender.MAN, gKovil.id, dailyWagePaise = 50_000L)
         val kannan = Worker("w-kannan", farmId, "Kannan", Gender.MAN, gKovil.id, dailyWagePaise = 70_000L)
         val kavitha = Worker("w-kavitha", farmId, "Kavitha", Gender.WOMAN, gKovil.id, dailyWagePaise = 45_000L)
+        val muthu = Worker("w-muthu", farmId, "Muthu", Gender.MAN, groupId = null, dailyWagePaise = 52_000L)
         val raman = Worker(
             "w-raman", farmId, "Raman", Gender.MAN, gPudur.id,
             dailyWagePaise = 60_000L, status = WorkerStatus.NOT_COMING,
         )
-        val workers = listOf(murugan, lakshmi, velu, selvi, ponnan, kannan, kavitha, raman)
+        val workers = listOf(murugan, lakshmi, velu, selvi, ponnan, kannan, kavitha, muthu, raman)
 
         val history = workers.map { WorkerGroupHistory(it.id, it.groupId, it.gender, validStart) }
 
@@ -187,12 +188,16 @@ class DemoSandbox @Inject constructor() {
                     mapOf(ammaUid to MemberMark(AttendanceMark.HALF, now - 3_600_000L)),
                 )
             }
+            attendance += Attendance(
+                farmId, muthu.id, d,
+                mapOf(ammaUid to MemberMark(AttendanceMark.PRESENT, now - 3_600_000L)),
+            )
         }
 
         // Also seed yesterday if today is Sunday so "Same as [last working day]" is active
         if (pastDaysInWeek.size <= 1) {
             val prevSat = today.minusDays(1)
-            listOf(murugan, lakshmi, velu, ponnan, kannan).forEach { w ->
+            listOf(murugan, lakshmi, velu, ponnan, kannan, muthu).forEach { w ->
                 attendance += Attendance(
                     farmId, w.id, prevSat,
                     mapOf(ammaUid to MemberMark(AttendanceMark.PRESENT, now - 86_400_000L)),

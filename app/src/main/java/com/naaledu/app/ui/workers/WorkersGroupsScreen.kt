@@ -1,5 +1,6 @@
 package com.naaledu.app.ui.workers
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -72,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -107,10 +109,11 @@ import com.naaledu.app.domain.model.MoneyEntry
 import com.naaledu.app.domain.model.MoneyType
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.ui.common.EffectiveDateChoiceRow
-import com.naaledu.app.ui.common.RupeeWageField
 import com.naaledu.app.ui.common.GroupColorDot
+import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.LanguagePill
 import com.naaledu.app.ui.common.NaaleduTopBar
+import com.naaledu.app.ui.common.RupeeWageField
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
 import java.time.LocalDate
 
@@ -186,245 +189,266 @@ fun WorkersGroupsScreen(
         )
     }
 
-    // Sub-view 1: 5-step Add Worker Wizard (Photo, Name, Gender, Group, Daily wage)
-    uiState.wizard?.let { wizard ->
-        AddWorkerWizardView(
-            wizard = wizard,
-            groups = uiState.groups,
-            onBack = {
-                haptics.segmentTick()
-                viewModel.wizardBack()
-            },
-            onTakePhoto = { launchCamera(forDetail = false) },
-            onPickGallery = { launchGallery(forDetail = false) },
-            onNext = {
-                haptics.segmentTick()
-                viewModel.wizardNext()
-            },
-            onNameChange = viewModel::wizardUpdateName,
-            onSelectGender = {
-                haptics.segmentTick()
-                viewModel.wizardSelectGender(it)
-            },
-            onSelectGroup = {
-                haptics.segmentTick()
-                viewModel.wizardSelectGroup(it)
-            },
-            onWageChange = viewModel::wizardUpdateWage,
-            onSave = {
-                haptics.confirm()
-                viewModel.wizardSaveWorker()
-            },
-        )
-        return
-    }
+    val activeWizard = uiState.wizard
+    val activeWorkerDetail = uiState.workerDetail
+    val activeGroupDetail = uiState.groupDetail
 
-    // Sub-view 2: Worker Detail
-    uiState.workerDetail?.let { detail ->
-        WorkerDetailView(
-            detail = detail,
-            groups = uiState.groups,
-            isOwner = uiState.isOwner,
-            today = uiState.today,
-            weekStart = uiState.weekStart,
-            language = language,
-            onBack = {
-                haptics.segmentTick()
-                viewModel.closeWorkerDetail()
-            },
-            onGiveMoney = {
-                haptics.segmentTick()
-                onOpenMoneyForWorker(detail.item.worker.id)
-            },
-            onTakePhoto = { launchCamera(forDetail = true) },
-            onPickGallery = { launchGallery(forDetail = true) },
-            onUpdateWorker = { name, gender, groupId, fromDate ->
-                haptics.confirm()
-                viewModel.updateWorkerDetails(detail.item.worker, name, gender, groupId, fromDate)
-            },
-            onChangeWage = { rupees, fromDate ->
-                haptics.confirm()
-                viewModel.setWorkerDailyWage(detail.item.worker.id, rupees, fromDate)
-            },
-            onToggleStatus = {
-                haptics.confirm()
-                viewModel.toggleWorkerStatus(detail.item.worker)
-            },
-            onDeleteMoneyEntry = { entry ->
-                haptics.confirm()
-                viewModel.softDeleteMoneyEntry(entry)
-            },
-        )
-        return
-    }
-
-    // Main Screen 6: Workers | Groups | Family phones + Settings
-    Scaffold(
-        containerColor = NaaleduColors.PaperCanvas,
-        topBar = {
-            NaaleduTopBar(
-                title = stringResource(R.string.wg_title),
-                onBack = onBackHome,
-                actions = {
-                    IconButton(
-                        onClick = {
-                            haptics.segmentTick()
-                            showSettingsDialog = true
-                        },
-                        modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
-                    ) {
-                        Icon(
-                            imageVector = NaaleduIcons.Settings,
-                            contentDescription = stringResource(R.string.wg_settings),
-                            tint = NaaleduColors.InkPrimary,
-                        )
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            val showBottomBar = uiState.selectedTab == 0 ||
-                (uiState.selectedTab == 1 && uiState.isOwner) ||
-                uiState.selectedTab == 2
-            if (showBottomBar) {
-                Surface(
-                    color = NaaleduColors.CardSurface,
-                    modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(16.dp),
-                    ) {
-                        when (uiState.selectedTab) {
-                            0 -> PrimaryBottomButton(
-                                text = stringResource(R.string.worker_add),
-                                icon = NaaleduIcons.PersonAdd,
-                                containerColor = NaaleduColors.PresentInk,
-                                onClick = {
-                                    haptics.segmentTick()
-                                    viewModel.startAddWorkerWizard()
-                                },
-                            )
-                            1 -> PrimaryBottomButton(
-                                text = stringResource(R.string.group_add),
-                                icon = NaaleduIcons.Plus,
-                                containerColor = NaaleduColors.PresentInk,
-                                onClick = {
-                                    haptics.segmentTick()
-                                    showAddGroupDialog = true
-                                },
-                            )
-                            else -> PrimaryBottomButton(
-                                text = stringResource(R.string.family_invite),
-                                icon = NaaleduIcons.QrCode,
-                                containerColor = NaaleduColors.AdvanceInk,
-                                enabled = !uiState.isGeneratingInvite,
-                                onClick = {
-                                    haptics.segmentTick()
-                                    viewModel.generateInvite()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding(),
-        ) {
-            // 3-segment tab bar: Workers | Groups | Family
-            val workersLabel = stringResource(R.string.wg_tab_workers)
-            val groupsLabel = stringResource(R.string.wg_tab_groups)
-            val familyLabel = stringResource(R.string.wg_tab_family)
-            val tabOptions = remember(workersLabel, groupsLabel, familyLabel) {
-                listOf(workersLabel, groupsLabel, familyLabel).mapIndexed { idx, label ->
-                    SegmentOption(
-                        value = idx,
-                        label = label,
-                        icon = null,
-                        fill = NaaleduColors.InkPrimary,
-                        ink = NaaleduColors.InkSecondary,
-                    )
-                }
-            }
-            // NaaleduCraft tactile toggle (no M3 checkmark, which ate ~30dp per segment and
-            // truncated the Tamil "Family" tab at 1.3x).
-            SegmentedToggle(
-                options = tabOptions,
-                selected = uiState.selectedTab,
-                onSelect = { idx ->
+    when {
+        // Sub-view 1: 5-step Add Worker Wizard (Photo, Name, Gender, Group [optional], Daily wage)
+        activeWizard != null -> {
+            AddWorkerWizardView(
+                wizard = activeWizard,
+                groups = uiState.groups,
+                onBack = {
                     haptics.segmentTick()
-                    viewModel.selectTab(idx)
+                    viewModel.wizardBack()
                 },
-                labelMaxLines = 2,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                onTakePhoto = { launchCamera(forDetail = false) },
+                onPickGallery = { launchGallery(forDetail = false) },
+                onNext = {
+                    haptics.segmentTick()
+                    viewModel.wizardNext()
+                },
+                onNameChange = viewModel::wizardUpdateName,
+                onSelectGender = {
+                    haptics.segmentTick()
+                    viewModel.wizardSelectGender(it)
+                },
+                onSelectGroup = {
+                    haptics.segmentTick()
+                    viewModel.wizardSelectGroup(it)
+                },
+                onWageChange = viewModel::wizardUpdateWage,
+                onSave = {
+                    haptics.confirm()
+                    viewModel.wizardSaveWorker()
+                },
             )
+        }
 
-            uiState.messageRes?.let { res ->
-                Surface(
-                    color = NaaleduColors.WarningSurface,
-                    shape = NaaleduShape.Key,
-                    border = BorderStroke(1.dp, NaaleduColors.WarningInk),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(res),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NaaleduColors.WarningInk,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = viewModel::dismissMessage) {
-                            Text(stringResource(R.string.common_close), color = NaaleduColors.WarningInk)
+        // Sub-view 2: Worker Detail
+        activeWorkerDetail != null -> {
+            WorkerDetailView(
+                detail = activeWorkerDetail,
+                groups = uiState.groups,
+                isOwner = uiState.isOwner,
+                today = uiState.today,
+                weekStart = uiState.weekStart,
+                language = language,
+                onBack = {
+                    haptics.segmentTick()
+                    viewModel.closeWorkerDetail()
+                },
+                onGiveMoney = {
+                    haptics.segmentTick()
+                    onOpenMoneyForWorker(activeWorkerDetail.item.worker.id)
+                },
+                onTakePhoto = { launchCamera(forDetail = true) },
+                onPickGallery = { launchGallery(forDetail = true) },
+                onUpdateWorker = { name, gender, groupId, fromDate ->
+                    haptics.confirm()
+                    viewModel.updateWorkerDetails(activeWorkerDetail.item.worker, name, gender, groupId, fromDate)
+                },
+                onChangeWage = { rupees, fromDate ->
+                    haptics.confirm()
+                    viewModel.setWorkerDailyWage(activeWorkerDetail.item.worker.id, rupees, fromDate)
+                },
+                onToggleStatus = {
+                    haptics.confirm()
+                    viewModel.toggleWorkerStatus(activeWorkerDetail.item.worker)
+                },
+                onDeleteMoneyEntry = { entry ->
+                    haptics.confirm()
+                    viewModel.softDeleteMoneyEntry(entry)
+                },
+            )
+        }
+
+        // Sub-view 3: Group Detail (+ Add Workers multi-select picker)
+        activeGroupDetail != null -> {
+            GroupDetailView(
+                detail = activeGroupDetail,
+                isOwner = uiState.isOwner,
+                onBack = {
+                    haptics.segmentTick()
+                    viewModel.closeGroupDetail()
+                },
+                onEditGroup = { item ->
+                    haptics.segmentTick()
+                    editGroupTarget = item
+                },
+                onRemoveWorker = { workerId ->
+                    haptics.confirm()
+                    viewModel.removeWorkerFromGroup(workerId)
+                },
+                onAssignWorkers = { workerIds ->
+                    haptics.confirm()
+                    viewModel.assignWorkersToGroup(activeGroupDetail.group.id, workerIds)
+                },
+            )
+        }
+
+        // Main Screen 6: Workers | Groups | Family + Settings
+        else -> {
+            Scaffold(
+                containerColor = NaaleduColors.PaperCanvas,
+                topBar = {
+                    NaaleduTopBar(
+                        title = stringResource(R.string.wg_title),
+                        onBack = onBackHome,
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    haptics.segmentTick()
+                                    showSettingsDialog = true
+                                },
+                                modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+                            ) {
+                                Icon(
+                                    imageVector = NaaleduIcons.Settings,
+                                    contentDescription = stringResource(R.string.wg_settings),
+                                    tint = NaaleduColors.InkPrimary,
+                                )
+                            }
+                        },
+                    )
+                },
+                bottomBar = {
+                    val showBottomBar = uiState.selectedTab == 0 ||
+                        (uiState.selectedTab == 1 && uiState.isOwner) ||
+                        uiState.selectedTab == 2
+                    if (showBottomBar) {
+                        Surface(
+                            color = NaaleduColors.CardSurface,
+                            modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(16.dp),
+                            ) {
+                                when (uiState.selectedTab) {
+                                    0 -> PrimaryBottomButton(
+                                        text = stringResource(R.string.worker_add),
+                                        icon = NaaleduIcons.PersonAdd,
+                                        containerColor = NaaleduColors.PresentInk,
+                                        onClick = {
+                                            haptics.segmentTick()
+                                            viewModel.startAddWorkerWizard()
+                                        },
+                                    )
+                                    1 -> PrimaryBottomButton(
+                                        text = stringResource(R.string.group_add),
+                                        icon = NaaleduIcons.Plus,
+                                        containerColor = NaaleduColors.PresentInk,
+                                        onClick = {
+                                            haptics.segmentTick()
+                                            showAddGroupDialog = true
+                                        },
+                                    )
+                                    else -> PrimaryBottomButton(
+                                        text = stringResource(R.string.family_invite),
+                                        icon = NaaleduIcons.QrCode,
+                                        containerColor = NaaleduColors.AdvanceInk,
+                                        enabled = !uiState.isGeneratingInvite,
+                                        onClick = {
+                                            haptics.segmentTick()
+                                            viewModel.generateInvite()
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
-
-            when (uiState.selectedTab) {
-                0 -> WorkersTabContent(
-                    uiState = uiState,
-                    onSearchChange = viewModel::updateSearch,
-                    onOpenWorker = { workerId ->
-                        haptics.segmentTick()
-                        viewModel.openWorkerDetail(workerId)
-                    },
-                )
-                1 -> GroupsTabContent(
-                    uiState = uiState,
-                    onEditGroup = {
-                        haptics.segmentTick()
-                        editGroupTarget = it
-                    },
-                    onDeleteGroup = {
-                        if (it.workerCount > 0) {
-                            haptics.reject()
-                            viewModel.deleteGroup(it)
-                        } else {
-                            haptics.segmentTick()
-                            deleteGroupTarget = it
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding(),
+                ) {
+                    // 3-segment tab bar: Workers | Groups | Family
+                    val workersLabel = stringResource(R.string.wg_tab_workers)
+                    val groupsLabel = stringResource(R.string.wg_tab_groups)
+                    val familyLabel = stringResource(R.string.wg_tab_family)
+                    val tabOptions = remember(workersLabel, groupsLabel, familyLabel) {
+                        listOf(workersLabel, groupsLabel, familyLabel).mapIndexed { idx, label ->
+                            SegmentOption(
+                                value = idx,
+                                label = label,
+                                icon = null,
+                                fill = NaaleduColors.InkPrimary,
+                                ink = NaaleduColors.InkSecondary,
+                            )
                         }
-                    },
-                )
-                else -> FamilyPhonesTabContent(
-                    uiState = uiState,
-                    onRemoveMember = { member ->
-                        haptics.segmentTick()
-                        removeMemberTarget = member
-                    },
-                )
+                    }
+                    // NaaleduCraft tactile toggle (no M3 checkmark, which ate ~30dp per segment and
+                    // truncated the Tamil "Family" tab at 1.3x).
+                    SegmentedToggle(
+                        options = tabOptions,
+                        selected = uiState.selectedTab,
+                        onSelect = { idx ->
+                            haptics.segmentTick()
+                            viewModel.selectTab(idx)
+                        },
+                        labelMaxLines = 2,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+
+                    uiState.messageRes?.let { res ->
+                        Surface(
+                            color = NaaleduColors.WarningSurface,
+                            shape = NaaleduShape.Key,
+                            border = BorderStroke(1.dp, NaaleduColors.WarningInk),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(res),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = NaaleduColors.WarningInk,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = viewModel::dismissMessage) {
+                                    Text(stringResource(R.string.common_close), color = NaaleduColors.WarningInk)
+                                }
+                            }
+                        }
+                    }
+
+                    when (uiState.selectedTab) {
+                        0 -> WorkersTabContent(
+                            uiState = uiState,
+                            onSearchChange = viewModel::updateSearch,
+                            onOpenWorker = { workerId ->
+                                haptics.segmentTick()
+                                viewModel.openWorkerDetail(workerId)
+                            },
+                        )
+                        1 -> GroupsTabContent(
+                            uiState = uiState,
+                            onOpenGroup = { groupId ->
+                                haptics.segmentTick()
+                                viewModel.openGroupDetail(groupId)
+                            },
+                        )
+                        else -> FamilyPhonesTabContent(
+                            uiState = uiState,
+                            onRemoveMember = { member ->
+                                haptics.segmentTick()
+                                removeMemberTarget = member
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -439,10 +463,11 @@ fun WorkersGroupsScreen(
                 viewModel.addGroup(name, color)
                 showAddGroupDialog = false
             },
+            onRequestDelete = null,
         )
     }
 
-    // Edit Group Dialog (Owner-only)
+    // Edit Group Dialog (Owner-only; includes explicit Delete group action)
     editGroupTarget?.let { target ->
         GroupEditorDialog(
             existing = target,
@@ -452,16 +477,34 @@ fun WorkersGroupsScreen(
                 viewModel.updateGroup(target, name, color)
                 editGroupTarget = null
             },
+            onRequestDelete = {
+                haptics.segmentTick()
+                editGroupTarget = null
+                deleteGroupTarget = target
+            },
         )
     }
 
-    // Delete Group confirmation
+    // Delete Group confirmation (gracefully unassigns workers to Ungrouped)
     deleteGroupTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteGroupTarget = null },
             containerColor = NaaleduColors.CardSurface,
             title = { Text(stringResource(R.string.group_delete)) },
-            text = { Text(target.group.name) },
+            text = {
+                Text(
+                    if (target.workerCount > 0) {
+                        pluralStringResource(
+                            R.plurals.group_delete_confirm_with_workers,
+                            target.workerCount,
+                            target.group.name,
+                            target.workerCount,
+                        )
+                    } else {
+                        stringResource(R.string.group_delete_confirm_empty, target.group.name)
+                    },
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -716,12 +759,35 @@ private fun WorkersTabContent(
             }
         }
 
-        items(
-            items = uiState.activeWorkers,
-            key = { it.worker.id },
-            contentType = { "active_worker_tile" },
-        ) { item ->
-            WorkerGridCard(item = item, faded = false, onClick = { onOpenWorker(item.worker.id) })
+        if (uiState.hasGroups && uiState.activeWorkerSections.isNotEmpty()) {
+            uiState.activeWorkerSections.forEach { section ->
+                item(
+                    key = "wg_grp_${section.groupId ?: "ungrouped"}",
+                    span = { GridItemSpan(gridColumns) },
+                    contentType = "group_header",
+                ) {
+                    GroupSectionHeader(
+                        groupName = section.groupName,
+                        groupColor = section.groupColor,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                items(
+                    items = section.workers,
+                    key = { it.worker.id },
+                    contentType = { "active_worker_tile" },
+                ) { item ->
+                    WorkerGridCard(item = item, faded = false, onClick = { onOpenWorker(item.worker.id) })
+                }
+            }
+        } else {
+            items(
+                items = uiState.activeWorkers,
+                key = { it.worker.id },
+                contentType = { "active_worker_tile" },
+            ) { item ->
+                WorkerGridCard(item = item, faded = false, onClick = { onOpenWorker(item.worker.id) })
+            }
         }
 
         if (uiState.notComingWorkers.isNotEmpty()) {
@@ -769,7 +835,7 @@ private fun WorkerGridCard(
         ) {
             WorkerAvatar(
                 name = item.worker.name,
-                groupColor = NaaleduColors.group(item.groupColor),
+                groupColor = NaaleduColors.groupOrNeutral(item.groupColor),
                 contentDescription = stringResource(R.string.worker_photo_cd, item.worker.name),
                 photoFile = item.photoFile,
                 size = maxWidth,
@@ -800,13 +866,12 @@ private fun WorkerGridCard(
 @Composable
 private fun GroupsTabContent(
     uiState: WorkersGroupsUiState,
-    onEditGroup: (GroupListItem) -> Unit,
-    onDeleteGroup: (GroupListItem) -> Unit,
+    onOpenGroup: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (!uiState.isOwner) {
             item(key = "owner_note", contentType = "note") {
@@ -851,21 +916,27 @@ private fun GroupsTabContent(
                 key = { it.group.id },
                 contentType = { "group_card" },
             ) { item ->
+                val accent = NaaleduColors.group(item.group.color)
                 Surface(
                     color = NaaleduColors.PaperCanvas,
-                    modifier = Modifier.drawBehind {
-                        drawLine(
-                            NaaleduColors.BorderHairline,
-                            Offset(0f, size.height),
-                            Offset(size.width, size.height),
-                            1.dp.toPx(),
-                        )
-                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 72.dp)
+                        .clip(NaaleduShape.Key)
+                        .clickable(role = Role.Button) { onOpenGroup(item.group.id) }
+                        .drawBehind {
+                            drawLine(
+                                NaaleduColors.BorderHairline,
+                                Offset(0f, size.height),
+                                Offset(size.width, size.height),
+                                1.dp.toPx(),
+                            )
+                        },
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = 14.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -873,14 +944,14 @@ private fun GroupsTabContent(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(NaaleduColors.group(item.group.color).copy(alpha = 0.12f))
-                                .border(2.dp, NaaleduColors.group(item.group.color), RoundedCornerShape(12.dp)),
+                                .background(accent.copy(alpha = 0.12f))
+                                .border(2.dp, accent, RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 NaaleduIcons.People,
                                 contentDescription = null,
-                                tint = NaaleduColors.group(item.group.color),
+                                tint = accent,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
@@ -893,6 +964,8 @@ private fun GroupsTabContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = NaaleduColors.InkPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = stringResource(R.string.group_workers_count, item.workerCount),
@@ -900,31 +973,12 @@ private fun GroupsTabContent(
                                 color = NaaleduColors.InkMuted,
                             )
                         }
-                        if (uiState.isOwner) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(
-                                    onClick = { onEditGroup(item) },
-                                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
-                                    shape = NaaleduShape.Key,
-                                    border = BorderStroke(1.5.dp, NaaleduColors.BorderHairline),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(NaaleduIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.common_edit))
-                                }
-                                TextButton(
-                                    onClick = { onDeleteGroup(item) },
-                                    modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.common_delete),
-                                        color = if (item.workerCount > 0) NaaleduColors.InkMuted else NaaleduColors.CutInk,
-                                    )
-                                }
-                            }
-                        }
+                        Icon(
+                            imageVector = NaaleduIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = NaaleduColors.InkMuted,
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 }
             }
@@ -1062,10 +1116,12 @@ private fun AddWorkerWizardView(
     onNext: () -> Unit,
     onNameChange: (String) -> Unit,
     onSelectGender: (Gender) -> Unit,
-    onSelectGroup: (String) -> Unit,
+    onSelectGroup: (String?) -> Unit,
     onWageChange: (String) -> Unit,
     onSave: () -> Unit,
 ) {
+    BackHandler(onBack = onBack)
+
     Scaffold(
         containerColor = NaaleduColors.PaperCanvas,
         topBar = {
@@ -1101,7 +1157,7 @@ private fun AddWorkerWizardView(
                         PrimaryBottomButton(
                             text = stringResource(R.string.common_save),
                             icon = NaaleduIcons.Check,
-                            enabled = !wizard.isBusy && wizard.selectedGroupId != null && wizard.wageDigits.isNotEmpty(),
+                            enabled = !wizard.isBusy && wizard.wageDigits.isNotEmpty(),
                             onClick = onSave,
                         )
                     }
@@ -1244,6 +1300,51 @@ private fun AddWorkerWizardView(
                         fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                     )
+                    Text(
+                        text = stringResource(R.string.worker_step_group_hint),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = NaaleduColors.InkSecondary,
+                    )
+                    val noGroupSelected = wizard.selectedGroupId == null
+                    Surface(
+                        onClick = { onSelectGroup(null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 68.dp),
+                        shape = MaterialTheme.shapes.large,
+                        color = if (noGroupSelected) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
+                        border = BorderStroke(
+                            if (noGroupSelected) 2.dp else 1.dp,
+                            if (noGroupSelected) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            GroupColorDot(color = null)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.group_none),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NaaleduColors.InkPrimary,
+                                )
+                                Text(
+                                    text = stringResource(R.string.group_none_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NaaleduColors.InkMuted,
+                                )
+                            }
+                            if (noGroupSelected) {
+                                Icon(
+                                    imageVector = NaaleduIcons.Check,
+                                    contentDescription = null,
+                                    tint = NaaleduColors.PresentInk,
+                                )
+                            }
+                        }
+                    }
                     groups.forEach { groupItem ->
                         val selected = wizard.selectedGroupId == groupItem.group.id
                         Surface(
@@ -1367,23 +1468,26 @@ private fun WorkerDetailView(
     onGiveMoney: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickGallery: () -> Unit,
-    onUpdateWorker: (String, Gender, String, LocalDate) -> Unit,
+    onUpdateWorker: (String, Gender, String?, LocalDate) -> Unit,
     onChangeWage: (Long, LocalDate) -> Unit,
     onToggleStatus: () -> Unit,
     onDeleteMoneyEntry: (MoneyEntry) -> Unit,
 ) {
+    BackHandler(onBack = onBack)
+
     var showEditDialog by remember { mutableStateOf(false) }
     var showWageDialog by remember { mutableStateOf(false) }
     var showPhotoDialog by remember { mutableStateOf(false) }
 
     val worker = detail.item.worker
+    val groupLabel = detail.item.groupName ?: stringResource(R.string.group_none)
 
     Scaffold(
         containerColor = NaaleduColors.PaperCanvas,
         topBar = {
             NaaleduTopBar(
                 title = worker.name,
-                subtitle = detail.item.groupName,
+                subtitle = groupLabel,
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.common_back),
             )
@@ -1417,7 +1521,7 @@ private fun WorkerDetailView(
                         ) {
                             WorkerAvatar(
                                 name = worker.name,
-                                groupColor = NaaleduColors.group(detail.item.groupColor),
+                                groupColor = NaaleduColors.groupOrNeutral(detail.item.groupColor),
                                 contentDescription = stringResource(R.string.worker_photo_cd, worker.name),
                                 photoFile = detail.item.photoFile,
                                 size = 72.dp,
@@ -1433,7 +1537,7 @@ private fun WorkerDetailView(
                                     color = NaaleduColors.InkPrimary,
                                 )
                                 Text(
-                                    text = "${detail.item.groupName} · " + stringResource(
+                                    text = "$groupLabel · " + stringResource(
                                         if (worker.gender == Gender.MAN) R.string.gender_man else R.string.gender_woman,
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1748,6 +1852,40 @@ private fun WorkerDetailView(
                         )
                     }
                     Text(stringResource(R.string.worker_step_group), style = MaterialTheme.typography.labelLarge)
+                    val noGroupChosen = groupId == null
+                    Surface(
+                        onClick = { groupId = null },
+                        shape = NaaleduShape.Key,
+                        color = if (noGroupChosen) NaaleduColors.PresentSurface else NaaleduColors.PaperSubtle,
+                        border = BorderStroke(
+                            1.dp,
+                            if (noGroupChosen) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = MinTouchTarget),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            GroupColorDot(null)
+                            Text(
+                                text = stringResource(R.string.group_none),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (noGroupChosen) {
+                                Icon(
+                                    imageVector = NaaleduIcons.Check,
+                                    contentDescription = null,
+                                    tint = NaaleduColors.PresentInk,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
                     groups.forEach { g ->
                         val selected = g.group.id == groupId
                         Surface(
@@ -1768,7 +1906,19 @@ private fun WorkerDetailView(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 GroupColorDot(g.group.color)
-                                Text(g.group.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = g.group.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = NaaleduIcons.Check,
+                                        contentDescription = null,
+                                        tint = NaaleduColors.PresentInk,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1871,6 +2021,7 @@ private fun GroupEditorDialog(
     existing: GroupListItem?,
     onDismiss: () -> Unit,
     onSave: (String, GroupColor) -> Unit,
+    onRequestDelete: (() -> Unit)? = null,
 ) {
     var name by remember(existing?.group?.id) { mutableStateOf(existing?.group?.name.orEmpty()) }
     var color by remember(existing?.group?.id) { mutableStateOf(existing?.group?.color ?: GroupColor.VIOLET) }
@@ -1949,6 +2100,22 @@ private fun GroupEditorDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = NaaleduColors.InkMuted,
                     )
+                    if (onRequestDelete != null) {
+                        HorizontalDivider(color = NaaleduColors.BorderHairline)
+                        OutlinedButton(
+                            onClick = onRequestDelete,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = MinTouchTarget),
+                            shape = NaaleduShape.Key,
+                            border = BorderStroke(1.5.dp, NaaleduColors.CutInk),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.CutInk),
+                        ) {
+                            Icon(NaaleduIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.group_delete), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
         },

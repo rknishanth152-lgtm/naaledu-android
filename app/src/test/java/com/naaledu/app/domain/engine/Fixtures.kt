@@ -35,7 +35,7 @@ object Fixtures {
     fun worker(
         id: String,
         gender: Gender = Gender.MAN,
-        groupId: String = PUDUR,
+        groupId: String? = PUDUR,
         dailyWagePaise: Long = if (gender == Gender.MAN) 60_000L else 40_000L,
     ) = Worker(id = id, farmId = FARM, name = id, gender = gender, groupId = groupId, dailyWagePaise = dailyWagePaise)
 

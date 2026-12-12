@@ -62,6 +62,8 @@ import com.naaledu.app.ui.pay.WeeklyPayScreen
 import com.naaledu.app.ui.pay.WeeklyPayViewModel
 import com.naaledu.app.ui.register.WeekRegisterScreen
 import com.naaledu.app.ui.register.WeekRegisterViewModel
+import com.naaledu.app.ui.workers.WorkersGroupsScreen
+import com.naaledu.app.ui.workers.WorkersGroupsViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -195,7 +197,18 @@ class NaaleduA11yUiTest {
         val results = mutableListOf<TextLayoutResult>()
         textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         assertTrue("No text layout for '$text'", results.isNotEmpty())
-        assertFalse("Text '$text' overflows its box", results.first().hasVisualOverflow)
+        val layout = results.first()
+        val maxLineWidth = (0 until layout.lineCount).maxOfOrNull { layout.getLineRight(it) - layout.getLineLeft(it) } ?: 0f
+        val anyEllipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+        assertFalse(
+            "Text '$text' overflows height (size=${layout.size}, multiH=${layout.multiParagraph.height})",
+            layout.didOverflowHeight,
+        )
+        assertFalse("Text '$text' is ellipsized", anyEllipsized)
+        assertTrue(
+            "Text '$text' line width $maxLineWidth exceeds box width ${layout.size.width}",
+            maxLineWidth <= layout.size.width + 1f,
+        )
     }
 
     private fun SemanticsNode.describe(): String {
@@ -431,5 +444,115 @@ class NaaleduA11yUiTest {
             )
         }
         assertTrue(compose.onAllNodesWithText("1/2", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+    }
+
+    // ------------------------------------------------------------------ 5. Group Detail & Optional Groups
+
+    @Test
+    fun groupDetail_andAddWorkersPicker_meet48dpTouchTargets_56dpCtas_andOrderUngroupedFirst() {
+        val gPudur = Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.TEAL, active = true)
+        val gKovil = Group(Fixtures.KOVIL, Fixtures.FARM, "Kovil", GroupColor.VIOLET, active = true)
+        val ungroupedWorker = Worker("w-muthu", Fixtures.FARM, "Muthu", Gender.MAN, groupId = null, dailyWagePaise = 52_000L)
+        val otherGroupWorker = Worker("w-kannan", Fixtures.FARM, "Kannan", Gender.MAN, groupId = Fixtures.KOVIL, dailyWagePaise = 70_000L)
+        val pudurWorker = Worker("w-murugan", Fixtures.FARM, "Murugan", Gender.MAN, groupId = Fixtures.PUDUR, dailyWagePaise = 60_000L)
+
+        val fakeSession = session()
+        fakeSession.state.value = fakeSession.state.value.copy(
+            groups = listOf(gPudur, gKovil),
+            workers = listOf(pudurWorker, ungroupedWorker, otherGroupWorker),
+        )
+        val farmRepo = FakeFarmRepository()
+        val vm = WorkersGroupsViewModel(
+            sessionSource = fakeSession,
+            farmRepository = farmRepo,
+            moneyRepository = FakeMoneyAndSettlementRepository(),
+            photoRepository = FakeWorkerPhotoRepository(),
+            undoManager = UndoManager(),
+        )
+
+        setTamilContent {
+            WorkersGroupsScreen(
+                language = AppLanguage.TAMIL,
+                initialTab = 1, // Groups tab
+                onLanguageChange = {},
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onAddOrJoinFarm = {},
+                onSignOut = {},
+                viewModel = vm,
+            )
+        }
+
+        // Groups tab: tap Pudur group row to open Group Detail
+        assertAllClickablesMeetTouchTarget("Groups Tab")
+        compose.onNodeWithText("Pudur").performClick()
+        compose.waitForIdle()
+
+        // Group Detail: shows assigned worker, Edit group, >=48dp Remove, >=56dp Add workers CTA
+        compose.onNodeWithText("Murugan").assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.group_edit)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.group_remove_worker)).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Group Detail")
+        assertPrimaryCta(str(R.string.group_add_workers))
+
+        // Open Add Workers multi-select picker
+        compose.onNodeWithText(str(R.string.group_add_workers)).performClick()
+        compose.waitForIdle()
+
+        // Ungrouped worker (Muthu) appears ABOVE other-group worker (Kannan), with Kannan's current group tag shown
+        val muthuTop = compose.onNodeWithText("Muthu").fetchSemanticsNode().boundsInRoot.top
+        val kannanTop = compose.onNodeWithText("Kannan").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Ungrouped worker must appear before other-group worker", muthuTop < kannanTop)
+        compose.onNodeWithText(str(R.string.group_picker_current_tag, "Kovil")).assertIsDisplayed()
+        assertAllClickablesMeetTouchTarget("Add Workers Picker")
+
+        // Select both and verify >=56dp pluralized Add CTA
+        compose.onNodeWithText("Muthu").performClick()
+        compose.onNodeWithText("Kannan").performClick()
+        compose.waitForIdle()
+        val addTwoLabel = localizedContext.resources.getQuantityString(R.plurals.group_picker_add_cta, 2, 2)
+        assertPrimaryCta(addTwoLabel)
+        compose.onNodeWithText(addTwoLabel).performClick()
+        compose.waitForIdle()
+        assertEquals(1, farmRepo.assignedToGroups.size)
+        assertEquals(Fixtures.PUDUR, farmRepo.assignedToGroups.single().first)
+        assertEquals(setOf("w-muthu", "w-kannan"), farmRepo.assignedToGroups.single().second.toSet())
+    }
+
+    @Test
+    fun ungroupedSection_showsHeaderWhenGroupsExist_andOmitsHeaderWhenZeroGroups() {
+        val ungroupedWorker = Worker("w-muthu", Fixtures.FARM, "Muthu", Gender.MAN, groupId = null, dailyWagePaise = 52_000L)
+        val fakeSession = session()
+        fakeSession.state.value = fakeSession.state.value.copy(
+            workers = listOf(workers.first(), ungroupedWorker),
+        )
+        val vm = WorkersGroupsViewModel(
+            sessionSource = fakeSession,
+            farmRepository = FakeFarmRepository(),
+            moneyRepository = FakeMoneyAndSettlementRepository(),
+            photoRepository = FakeWorkerPhotoRepository(),
+            undoManager = UndoManager(),
+        )
+        setTamilContent {
+            WorkersGroupsScreen(
+                language = AppLanguage.TAMIL,
+                initialTab = 0,
+                onLanguageChange = {},
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onAddOrJoinFarm = {},
+                onSignOut = {},
+                viewModel = vm,
+            )
+        }
+
+        // With 1 group + 1 ungrouped worker -> "குழு இல்லாதவர்கள்" header is displayed
+        compose.onNodeWithText(str(R.string.group_ungrouped)).assertIsDisplayed()
+
+        // Remove all groups -> header disappears while workers remain visible
+        fakeSession.state.value = fakeSession.state.value.copy(groups = emptyList())
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(str(R.string.group_ungrouped)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Muthu").assertIsDisplayed()
     }
 }

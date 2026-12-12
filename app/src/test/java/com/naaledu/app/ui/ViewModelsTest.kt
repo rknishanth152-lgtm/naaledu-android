@@ -305,35 +305,54 @@ class ViewModelsTest {
         assertEquals(1, vm.uiState.value.dailyTotalHalfUnits[2]) // Tue: 1/2
     }
 
-    private fun workersVm(session: FarmSessionSource, farmRepo: FarmRepository) = WorkersGroupsViewModel(
+    private fun workersVm(
+        session: FarmSessionSource,
+        farmRepo: FarmRepository,
+        undoManager: UndoManager = UndoManager(),
+    ) = WorkersGroupsViewModel(
         sessionSource = session,
         farmRepository = farmRepo,
         moneyRepository = FakeMoneyAndSettlementRepository(),
         photoRepository = FakeWorkerPhotoRepository(),
+        undoManager = undoManager,
     )
 
     @Test
-    fun `WorkersGroupsViewModel blocks deleting group with workers and makes wage edits Owner-only`() = runTest {
+    fun `WorkersGroupsViewModel makes group deletion and wage edits Owner-only, and deleting a group unassigns its workers`() = runTest {
         val farmRepo = FakeFarmRepository()
-        val vm = workersVm(baseSession(role = MemberRole.MEMBER), farmRepo)
+        val memberVm = workersVm(baseSession(role = MemberRole.MEMBER), farmRepo)
         advanceUntilIdle()
 
-        // Group has 2 workers -> blocked
-        val groupItem = vm.uiState.value.groups.single()
+        // Member cannot delete group (Owner-only)
+        val groupItem = memberVm.uiState.value.groups.single()
         assertEquals(2, groupItem.workerCount)
-        vm.deleteGroup(groupItem)
-        assertEquals(R.string.group_delete_blocked, vm.uiState.value.messageRes)
+        memberVm.deleteGroup(groupItem)
+        advanceUntilIdle()
+        assertEquals(R.string.error_owner_only, memberVm.uiState.value.messageRes)
+        assertTrue(farmRepo.deletedGroups.isEmpty())
 
         // Each worker card shows that worker's own wage
-        val cards = vm.uiState.value.activeWorkers.associateBy { it.worker.id }
+        val cards = memberVm.uiState.value.activeWorkers.associateBy { it.worker.id }
         assertEquals(60_000L, cards.getValue(Fixtures.murugan.id).currentDailyWagePaise)
         assertEquals(40_000L, cards.getValue(Fixtures.lakshmi.id).currentDailyWagePaise)
 
         // Member changing an existing worker's wage -> owner-only error, nothing written
-        vm.setWorkerDailyWage(Fixtures.murugan.id, 750L, Fixtures.WED)
+        memberVm.setWorkerDailyWage(Fixtures.murugan.id, 750L, Fixtures.WED)
         advanceUntilIdle()
-        assertEquals(R.string.error_owner_only, vm.uiState.value.messageRes)
+        assertEquals(R.string.error_owner_only, memberVm.uiState.value.messageRes)
         assertTrue(farmRepo.wageEdits.isEmpty())
+
+        // Owner CAN delete a group that still has workers, unassigning all its workers gracefully
+        val ownerVm = workersVm(baseSession(role = MemberRole.OWNER), farmRepo)
+        advanceUntilIdle()
+        ownerVm.openGroupDetail(groupItem.group.id)
+        assertNotNull(ownerVm.uiState.value.groupDetail)
+        ownerVm.deleteGroup(groupItem)
+        advanceUntilIdle()
+        assertEquals(1, farmRepo.deletedGroups.size)
+        assertEquals(Fixtures.PUDUR, farmRepo.deletedGroups.single().first)
+        assertEquals(setOf(Fixtures.murugan.id, Fixtures.lakshmi.id), farmRepo.deletedGroups.single().second.toSet())
+        assertNull(ownerVm.uiState.value.groupDetail)
     }
 
     @Test
@@ -352,7 +371,7 @@ class ViewModelsTest {
     }
 
     @Test
-    fun `Add Worker wizard has 5 steps and a member can set the starting daily wage`() = runTest {
+    fun `Add Worker wizard has 5 steps, allows No group even with 0 groups, and lets member set starting daily wage`() = runTest {
         val farmRepo = FakeFarmRepository()
         val vm = workersVm(baseSession(role = MemberRole.MEMBER), farmRepo)
         advanceUntilIdle()
@@ -365,6 +384,8 @@ class ViewModelsTest {
         vm.wizardUpdateName("Velu")
         repeat(4) { vm.wizardNext() }
         assertEquals(WIZARD_STEP_COUNT, vm.uiState.value.wizard!!.step)
+        // Defaults to No group (null)
+        assertNull(vm.uiState.value.wizard!!.selectedGroupId)
 
         // Saving without a wage stays on the wage step
         vm.wizardSaveWorker()
@@ -378,13 +399,124 @@ class ViewModelsTest {
         assertEquals("12345", vm.uiState.value.wizard!!.wageDigits)
         vm.wizardUpdateWage("451")
 
+        // Explicitly selecting a group works
+        vm.wizardSelectGroup(Fixtures.PUDUR)
         vm.wizardSaveWorker()
         advanceUntilIdle()
-        val created = farmRepo.addedWorkers.single()
-        assertEquals("Velu", created.name)
-        assertEquals(45_100L, created.dailyWagePaise)
-        assertEquals(Fixtures.PUDUR, created.groupId)
+        val grouped = farmRepo.addedWorkers.single()
+        assertEquals("Velu", grouped.name)
+        assertEquals(45_100L, grouped.dailyWagePaise)
+        assertEquals(Fixtures.PUDUR, grouped.groupId)
         assertNull(vm.uiState.value.wizard)
+
+        // Works even when 0 groups exist on the farm (saves groupId = null)
+        val zeroGroupSession = baseSession(role = MemberRole.MEMBER)
+        zeroGroupSession.state.value = zeroGroupSession.state.value.copy(groups = emptyList())
+        val zeroVm = workersVm(zeroGroupSession, farmRepo)
+        advanceUntilIdle()
+
+        zeroVm.startAddWorkerWizard()
+        assertNotNull(zeroVm.uiState.value.wizard)
+        zeroVm.wizardNext() // step 2
+        zeroVm.wizardUpdateName("Muthu")
+        repeat(3) { zeroVm.wizardNext() } // step 5
+        zeroVm.wizardUpdateWage("500")
+        zeroVm.wizardSaveWorker()
+        advanceUntilIdle()
+        val ungrouped = farmRepo.addedWorkers.last()
+        assertEquals("Muthu", ungrouped.name)
+        assertNull(ungrouped.groupId)
+        assertEquals(50_000L, ungrouped.dailyWagePaise)
+    }
+
+    @Test
+    fun `Group Detail orders picker with ungrouped first, assigns in batch, and registers Undo on remove`() = runTest {
+        val gPudur = Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.VIOLET, active = true)
+        val gKovil = Group(Fixtures.KOVIL, Fixtures.FARM, "Kovil", GroupColor.TEAL, active = true)
+        val ungrouped = Fixtures.worker("muthu", groupId = null, dailyWagePaise = 52_000L)
+        val otherGroupWorker = Fixtures.worker("kannan", groupId = Fixtures.KOVIL, dailyWagePaise = 70_000L)
+        val inactiveUngrouped = Fixtures.worker("raman", groupId = null, dailyWagePaise = 50_000L)
+            .copy(status = WorkerStatus.NOT_COMING)
+
+        val session = baseSession(role = MemberRole.OWNER)
+        session.state.value = session.state.value.copy(
+            groups = listOf(gPudur, gKovil),
+            workers = listOf(Fixtures.murugan, Fixtures.lakshmi, ungrouped, otherGroupWorker, inactiveUngrouped),
+        )
+        val farmRepo = FakeFarmRepository()
+        val undoManager = UndoManager()
+        val vm = workersVm(session, farmRepo, undoManager)
+        advanceUntilIdle()
+
+        vm.openGroupDetail(Fixtures.PUDUR)
+        val detail = vm.uiState.value.groupDetail!!
+        assertEquals(2, detail.workerCount)
+        assertEquals(listOf(ungrouped.id), detail.pickerUngroupedCandidates.map { it.worker.id })
+        assertEquals(listOf(otherGroupWorker.id), detail.pickerOtherGroupCandidates.map { it.worker.id })
+
+        // Assign multiple workers in one batch
+        vm.assignWorkersToGroup(Fixtures.PUDUR, listOf(ungrouped.id, otherGroupWorker.id))
+        advanceUntilIdle()
+        assertEquals(
+            listOf(Fixtures.PUDUR to listOf(ungrouped.id, otherGroupWorker.id)),
+            farmRepo.assignedToGroups,
+        )
+
+        // Remove worker sets groupId=null and registers 5s Undo that restores them
+        vm.removeWorkerFromGroup(Fixtures.murugan.id)
+        advanceUntilIdle()
+        assertEquals(listOf(Fixtures.murugan.id), farmRepo.removedFromGroupWorkerIds)
+        val undoEvent = undoManager.activeEvent.value
+        assertNotNull(undoEvent)
+        undoEvent!!.onUndo()
+        assertEquals(Fixtures.PUDUR to listOf(Fixtures.murugan.id), farmRepo.assignedToGroups.last())
+    }
+
+    @Test
+    fun `Ungrouped workers appear in trailing section when groups exist, and without extra header when 0 groups`() = runTest {
+        val ungrouped = Fixtures.worker("muthu", groupId = null, dailyWagePaise = 52_000L)
+        val att = listOf(
+            Attendance(Fixtures.FARM, Fixtures.murugan.id, Fixtures.MON, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 100L))),
+            Attendance(Fixtures.FARM, ungrouped.id, Fixtures.MON, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 100L))),
+        )
+        val session = baseSession(attendance = att)
+        session.state.value = session.state.value.copy(
+            workers = listOf(Fixtures.murugan, ungrouped),
+        )
+
+        val attVm = DailyAttendanceViewModel(session, FakeAttendanceRepository(), UndoManager())
+        attVm.initialize(null, false)
+        val payVm = WeeklyPayViewModel(session, FakeFarmRepository(), FakeAttendanceRepository(), FakeMoneyAndSettlementRepository())
+        payVm.initialize(null)
+        val regVm = WeekRegisterViewModel(session, FakeAttendanceRepository())
+        regVm.initialize(null)
+        val wgVm = workersVm(session, FakeFarmRepository())
+        advanceUntilIdle()
+
+        // Named group first, ungrouped (null) last, hasGroups = true
+        assertTrue(attVm.uiState.value.hasGroups)
+        assertEquals(listOf(Fixtures.PUDUR, null), attVm.uiState.value.sections.map { it.groupId })
+        assertNull(attVm.uiState.value.sections.last().groupColor)
+
+        assertTrue(payVm.uiState.value.hasGroups)
+        assertEquals(listOf(Fixtures.PUDUR, null), payVm.uiState.value.sections.map { it.groupId })
+
+        assertTrue(regVm.uiState.value.hasGroups)
+        assertEquals(listOf(Fixtures.PUDUR, null), regVm.uiState.value.sections.map { it.groupId })
+
+        assertTrue(wgVm.uiState.value.hasGroups)
+        assertEquals(listOf(Fixtures.PUDUR, null), wgVm.uiState.value.activeWorkerSections.map { it.groupId })
+
+        // Now with 0 groups -> hasGroups = false, all workers in single ungrouped section
+        session.state.value = session.state.value.copy(groups = emptyList())
+        advanceUntilIdle()
+        assertFalse(attVm.uiState.value.hasGroups)
+        assertEquals(listOf<String?>(null), attVm.uiState.value.sections.map { it.groupId })
+        assertFalse(payVm.uiState.value.hasGroups)
+        assertEquals(listOf<String?>(null), payVm.uiState.value.sections.map { it.groupId })
+        assertFalse(regVm.uiState.value.hasGroups)
+        assertEquals(listOf<String?>(null), regVm.uiState.value.sections.map { it.groupId })
+        assertFalse(wgVm.uiState.value.hasGroups)
     }
 
 }

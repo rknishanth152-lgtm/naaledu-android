@@ -111,6 +111,17 @@ class PayCalculatorTest {
     }
 
     @Test
+    fun `TC-01 ungrouped worker (groupId null) calculates pay identically`() {
+        val ungrouped = murugan.copy(groupId = null)
+        val groupedResult = calculator().calculate(muruganInput())
+        val ungroupedResult = calculator().calculate(muruganInput().copy(worker = ungrouped))
+        assertEquals(groupedResult.wageLines, ungroupedResult.wageLines)
+        assertEquals(groupedResult.wagesPaise, ungroupedResult.wagesPaise)
+        assertEquals(groupedResult.toPayPaise, ungroupedResult.toPayPaise)
+        assertEquals(groupedResult.carriedOutPaise, ungroupedResult.carriedOutPaise)
+    }
+
+    @Test
     fun `TC-01 wage valid_from in the future is not applied early and missing wage is reported`() {
         // A worker doc with no wage yet (0) whose first wage row starts on Wednesday.
         val newcomer = worker("selvi", groupId = "grp-new", dailyWagePaise = 0L)

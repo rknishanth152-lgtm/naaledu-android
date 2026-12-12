@@ -53,7 +53,7 @@ rules_version = '2';
 //   - farmId: string (required, == farmId, immutable)
 //   - name: string (required, 1..80 chars)
 //   - gender: string (required, MAN|WOMAN)
-//   - groupId: string (required, 1..128 chars)
+//   - groupId: string|null (optional, null or 1..128 chars)
 //   - dailyWagePaise: int (required, 1..10000000; any member sets it on create, Owner-only to change)
 //   - status: string (required, ACTIVE|NOT_COMING)
 //   - photoVersion: int (required, 0..100000)
@@ -71,7 +71,7 @@ rules_version = '2';
 // Collection: farms/{farmId}/workerGroupHistory/{historyId} (append-only)
 //   - farmId: string (required, == farmId)
 //   - workerId: string (required, 1..128 chars)
-//   - groupId: string (required, 1..128 chars)
+//   - groupId: string|null (optional, null or 1..128 chars)
 //   - gender: string (required, MAN|WOMAN)
 //   - validFrom: string (required, YYYY-MM-DD)
 //
@@ -289,12 +289,12 @@ service cloud.firestore {
     function isValidWorker(farmId, workerId) {
       let d = request.resource.data;
       return hasOnlyAllowedFields(['id', 'farmId', 'name', 'gender', 'groupId', 'dailyWagePaise', 'status', 'photoVersion']) &&
-        hasRequiredFields(['id', 'farmId', 'name', 'gender', 'groupId', 'dailyWagePaise', 'status', 'photoVersion']) &&
+        hasRequiredFields(['id', 'farmId', 'name', 'gender', 'dailyWagePaise', 'status', 'photoVersion']) &&
         d.id == workerId &&
         d.farmId == farmId &&
         isNonEmptyString(d.name, 80) &&
         d.gender in ['MAN', 'WOMAN'] &&
-        isNonEmptyString(d.groupId, 128) &&
+        (!('groupId' in d) || d.groupId == null || isNonEmptyString(d.groupId, 128)) &&
         d.dailyWagePaise is int && d.dailyWagePaise > 0 && d.dailyWagePaise <= 10000000 &&
         d.status in ['ACTIVE', 'NOT_COMING'] &&
         d.photoVersion is int && d.photoVersion >= 0 && d.photoVersion <= 100000;
@@ -324,10 +324,10 @@ service cloud.firestore {
     function isValidWorkerGroupHistory(farmId) {
       let d = request.resource.data;
       return hasOnlyAllowedFields(['farmId', 'workerId', 'groupId', 'gender', 'validFrom']) &&
-        hasRequiredFields(['farmId', 'workerId', 'groupId', 'gender', 'validFrom']) &&
+        hasRequiredFields(['farmId', 'workerId', 'gender', 'validFrom']) &&
         d.farmId == farmId &&
         isNonEmptyString(d.workerId, 128) &&
-        isNonEmptyString(d.groupId, 128) &&
+        (!('groupId' in d) || d.groupId == null || isNonEmptyString(d.groupId, 128)) &&
         d.gender in ['MAN', 'WOMAN'] &&
         isIsoDate(d.validFrom);
     }

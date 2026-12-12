@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -96,6 +97,7 @@ import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.core.i18n.RupeeFormatter
 import com.naaledu.app.domain.model.MoneyReason
 import com.naaledu.app.domain.model.MoneyType
+import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
 import java.time.LocalDate
@@ -197,47 +199,46 @@ fun MoneyScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(
-                            items = uiState.workers,
-                            key = { it.worker.id },
-                            contentType = { "money_worker_tile" },
-                        ) { choice ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minWidth = 88.dp, minHeight = 112.dp)
-                                    .clip(NaaleduShape.Tile)
-                                    .clickable(role = Role.Button) {
+                        if (uiState.hasGroups) {
+                            uiState.workerSections.forEach { section ->
+                                item(
+                                    key = "money_grp_${section.groupId ?: "ungrouped"}",
+                                    span = { GridItemSpan(gridColumns) },
+                                    contentType = "group_header",
+                                ) {
+                                    GroupSectionHeader(
+                                        groupName = section.groupName,
+                                        groupColor = section.groupColor,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                                items(
+                                    items = section.workers,
+                                    key = { it.worker.id },
+                                    contentType = { "money_worker_tile" },
+                                ) { choice ->
+                                    MoneyWorkerGridTile(
+                                        choice = choice,
+                                        onClick = {
+                                            haptics.segmentTick()
+                                            viewModel.selectWorker(choice.worker.id)
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            items(
+                                items = uiState.workers,
+                                key = { it.worker.id },
+                                contentType = { "money_worker_tile" },
+                            ) { choice ->
+                                MoneyWorkerGridTile(
+                                    choice = choice,
+                                    onClick = {
                                         haptics.segmentTick()
                                         viewModel.selectWorker(choice.worker.id)
                                     },
-                                shape = NaaleduShape.Tile,
-                                color = NaaleduColors.PaperCanvas,
-                                border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                                        WorkerAvatar(
-                                            name = choice.worker.name,
-                                            groupColor = NaaleduColors.group(choice.groupColor),
-                                            contentDescription = null,
-                                            photoFile = choice.photoFile,
-                                            size = maxWidth,
-                                            square = true,
-                                        )
-                                    }
-                                    Text(
-                                        text = choice.worker.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = NaaleduColors.InkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -266,7 +267,7 @@ fun MoneyScreen(
                     ) {
                         WorkerAvatar(
                             name = workerChoice.worker.name,
-                            groupColor = NaaleduColors.group(workerChoice.groupColor),
+                            groupColor = NaaleduColors.groupOrNeutral(workerChoice.groupColor),
                             contentDescription = null,
                             photoFile = workerChoice.photoFile,
                             size = 56.dp,
@@ -280,7 +281,7 @@ fun MoneyScreen(
                                 color = NaaleduColors.InkPrimary,
                             )
                             Text(
-                                text = workerChoice.groupName,
+                                text = workerChoice.groupName ?: stringResource(R.string.group_none),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NaaleduColors.InkSecondary,
                             )
@@ -562,6 +563,47 @@ fun MoneyScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun MoneyWorkerGridTile(
+    choice: MoneyWorkerChoice,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 88.dp, minHeight = 112.dp)
+            .clip(NaaleduShape.Tile)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = NaaleduShape.Tile,
+        color = NaaleduColors.PaperCanvas,
+        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+    ) {
+        Column(
+            modifier = Modifier.padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                WorkerAvatar(
+                    name = choice.worker.name,
+                    groupColor = NaaleduColors.groupOrNeutral(choice.groupColor),
+                    contentDescription = null,
+                    photoFile = choice.photoFile,
+                    size = maxWidth,
+                    square = true,
+                )
+            }
+            Text(
+                text = choice.worker.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = NaaleduColors.InkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

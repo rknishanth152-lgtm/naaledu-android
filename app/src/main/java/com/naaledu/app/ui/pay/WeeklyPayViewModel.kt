@@ -38,8 +38,8 @@ import javax.inject.Inject
 
 data class WeeklyPayWorkerItem(
     val worker: Worker,
-    val groupName: String,
-    val groupColor: GroupColor,
+    val groupName: String?,
+    val groupColor: GroupColor?,
     val photoFile: File?,
     val breakdown: PayBreakdown,
     val settlement: Settlement?,
@@ -59,9 +59,9 @@ data class WeeklyPayWorkerItem(
 }
 
 data class WeeklyPayGroupSection(
-    val groupId: String,
-    val groupName: String,
-    val groupColor: GroupColor,
+    val groupId: String?,
+    val groupName: String?,
+    val groupColor: GroupColor?,
     val workers: List<WeeklyPayWorkerItem>,
 )
 
@@ -88,6 +88,7 @@ data class WeeklyPayUiState(
     val canSettleToday: Boolean = false,
     val settleDay: DayOfWeek = DayOfWeek.SATURDAY,
     val isOwner: Boolean = false,
+    val hasGroups: Boolean = false,
     val sections: List<WeeklyPayGroupSection> = emptyList(),
     val summary: WeeklyPaySummary = WeeklyPaySummary(),
     val busyWorkerId: String? = null,
@@ -397,11 +398,11 @@ class WeeklyPayViewModel @Inject constructor(
 
             val breakdown = calculator.calculate(input)
             val openConflicts = workerWeekAtt.filter { ConflictResolver.evaluate(it).hasConflict }
-            val group = groupMap[worker.groupId]
+            val group = worker.groupId?.let { groupMap[it] }
             listedItems += WeeklyPayWorkerItem(
                 worker = worker,
-                groupName = group?.name.orEmpty(),
-                groupColor = group?.color ?: GroupColor.VIOLET,
+                groupName = group?.name,
+                groupColor = group?.color,
                 photoFile = session.photoFiles[worker.id],
                 breakdown = breakdown,
                 settlement = settlement,
@@ -412,15 +413,18 @@ class WeeklyPayViewModel @Inject constructor(
         }
 
         val sections = listedItems
-            .groupBy { it.worker.groupId }
+            .groupBy { item -> item.worker.groupId?.takeIf { it in groupMap } }
             .entries
-            .sortedBy { groupMap[it.key]?.name?.lowercase() ?: "\uFFFF" }
+            .sortedWith(
+                compareBy<Map.Entry<String?, List<WeeklyPayWorkerItem>>> { it.key == null }
+                    .thenBy { it.key?.let { id -> groupMap[id]?.name?.lowercase() }.orEmpty() },
+            )
             .map { (groupId, items) ->
-                val group = groupMap[groupId]
+                val group = groupId?.let { groupMap[it] }
                 WeeklyPayGroupSection(
                     groupId = groupId,
-                    groupName = group?.name.orEmpty(),
-                    groupColor = group?.color ?: GroupColor.VIOLET,
+                    groupName = group?.name,
+                    groupColor = group?.color,
                     workers = items.sortedBy { it.worker.name.lowercase() },
                 )
             }
@@ -454,6 +458,7 @@ class WeeklyPayViewModel @Inject constructor(
                 canSettleToday = canSettleToday,
                 settleDay = session.settleDay,
                 isOwner = session.isOwner,
+                hasGroups = session.groups.isNotEmpty(),
                 sections = sections,
                 summary = WeeklyPaySummary(
                     totalWagesPaise = totalWages,
