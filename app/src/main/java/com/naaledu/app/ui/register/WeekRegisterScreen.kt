@@ -45,10 +45,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
@@ -60,9 +65,20 @@ import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.ui.common.NaaleduTopBar
 import java.time.LocalDate
 
-private val WORKER_COL_WIDTH = 104.dp
-private val DAY_COL_WIDTH = 34.dp
-private val DAYS_TOTAL_COL_WIDTH = 52.dp
+private val WORKER_COL_WIDTH = 92.dp
+private val MIN_DAY_COL_WIDTH = 32.dp
+private val DAYS_TOTAL_COL_WIDTH = 50.dp
+
+/**
+ * Day column width for this window. Columns stretch so the whole table (including the
+ * "days" total) fits the card when there is room; on very narrow windows they stay at
+ * [MIN_DAY_COL_WIDTH] and the card scrolls sideways. A fixed 394dp table used to cut the
+ * total column mid-glyph on a 393dp phone ("5 1/2" read as "51").
+ */
+private val LocalDayColWidth = staticCompositionLocalOf { MIN_DAY_COL_WIDTH }
+
+@Composable
+private fun tableWidth(): Dp = WORKER_COL_WIDTH + LocalDayColWidth.current * 7 + DAYS_TOTAL_COL_WIDTH
 
 /**
  * Screen 5 — Week Register (STRICTLY VIEW-ONLY paper notebook mirror).
@@ -97,7 +113,7 @@ fun WeekRegisterScreen(
             // Link card to Weekly Pay
             Surface(
                 color = NaaleduColors.AdvanceSurface,
-                border = BorderStroke(1.dp, NaaleduColors.AdvanceInk),
+                modifier = Modifier.topHairline(NaaleduColors.AdvanceInk),
                 onClick = {
                     haptics.segmentTick()
                     onOpenWeeklyPay(uiState.week.start)
@@ -170,11 +186,15 @@ fun WeekRegisterScreen(
                         Text(stringResource(R.string.reg_last_week), style = MaterialTheme.typography.labelMedium)
                     }
                     Text(
-                        text = DateFormatter.weekRange(uiState.week.start, uiState.week.end, language),
+                        // Keep each date whole ("12 டிச"); only break around the dash.
+                        text = DateFormatter.weekRange(uiState.week.start, uiState.week.end, language)
+                            .replace(' ', '\u00A0')
+                            .replace("\u00A0–\u00A0", " – "),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
                         textAlign = TextAlign.Center,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedButton(
@@ -226,6 +246,10 @@ fun WeekRegisterScreen(
             } else {
                 // Ruled paper ledger page (view-only; zero clickable cells)
                 item(key = "notebook_card", contentType = "notebook_table") {
+                  BoxWithConstraints(Modifier.fillMaxWidth()) {
+                   val dayCol = ((maxWidth - 2.dp - WORKER_COL_WIDTH - DAYS_TOTAL_COL_WIDTH) / 7)
+                       .coerceAtLeast(MIN_DAY_COL_WIDTH)
+                   CompositionLocalProvider(LocalDayColWidth provides dayCol) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -259,6 +283,7 @@ fun WeekRegisterScreen(
                                 Text(
                                     text = stringResource(R.string.reg_col_days),
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NaaleduColors.InkSecondary,
                                 )
@@ -272,7 +297,7 @@ fun WeekRegisterScreen(
                         uiState.sections.forEach { section ->
                             Row(
                                 modifier = Modifier
-                                    .width(TABLE_WIDTH)
+                                    .width(tableWidth())
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -309,7 +334,7 @@ fun WeekRegisterScreen(
                                     }
                                     TotalCell {
                                         Text(
-                                            text = DayCountFormatter.register(row.halfDayUnits),
+                                            text = DayCountFormatter.fraction(row.halfDayUnits),
                                             style = NaaleduTheme.type.numericLabel,
                                             fontWeight = FontWeight.Bold,
                                             color = NaaleduColors.InkPrimary,
@@ -322,7 +347,7 @@ fun WeekRegisterScreen(
 
                         // "People came" daily totals, under a strong rule like a ledger footing
                         RuleLine(NaaleduColors.BorderStrong)
-                        LedgerRow(background = NaaleduColors.PaperSubtle, height = 44.dp) {
+                        LedgerRow(background = NaaleduColors.PaperSubtle, height = 56.dp) {
                             NameCell {
                                 Text(
                                     text = stringResource(R.string.reg_people_came),
@@ -348,13 +373,13 @@ fun WeekRegisterScreen(
                             TotalCell {}
                         }
                     }
+                   }
+                  }
                 }
             }
         }
     }
 }
-
-private val TABLE_WIDTH = WORKER_COL_WIDTH + DAY_COL_WIDTH * 7 + DAYS_TOTAL_COL_WIDTH
 
 @Composable
 private fun LedgerRow(
@@ -375,7 +400,7 @@ private fun LedgerRow(
 private fun RuleLine(color: Color) {
     Box(
         Modifier
-            .width(TABLE_WIDTH)
+            .width(tableWidth())
             .height(1.dp)
             .background(color),
     )
@@ -401,7 +426,7 @@ private fun NameCell(content: @Composable () -> Unit) {
 private fun DayCell(isToday: Boolean, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .width(DAY_COL_WIDTH)
+            .width(LocalDayColWidth.current)
             .fillMaxHeight()
             .background(if (isToday) NaaleduColors.PresentSurface.copy(alpha = 0.6f) else Color.Transparent)
             .drawBehind {
@@ -417,7 +442,7 @@ private fun TotalCell(content: @Composable () -> Unit) {
         modifier = Modifier
             .width(DAYS_TOTAL_COL_WIDTH)
             .fillMaxHeight()
-            .padding(end = 10.dp),
+            .padding(end = 6.dp),
         contentAlignment = Alignment.CenterEnd,
     ) { content() }
 }

@@ -410,6 +410,23 @@ describe('General RBAC — Member (Amma)', () => {
       settlementDoc(FARM_A, 'PAID', SON)));
   });
 
+  it('CANNOT write a Settlement with negative or absurd paise (bounds)', async () => {
+    await seed(async (db) => setDoc(doc(db, farmPath(FARM_A, 'settlements', SETTLEMENT_ID)),
+      settlementDoc(FARM_A, 'VOIDED', SON)));
+    const ref = doc(amma(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID));
+    await assertFails(setDoc(ref, settlementDoc(FARM_A, 'PAID', AMMA, { paidAmountPaise: -100 })));
+    await assertFails(setDoc(ref, settlementDoc(FARM_A, 'PAID', AMMA, { wagesPaise: 1000000001 })));
+    await assertFails(setDoc(ref, settlementDoc(FARM_A, 'PAID', AMMA, { adjustmentPaise: -1000000001 })));
+    await assertFails(setDoc(ref, settlementDoc(FARM_A, 'PAID', AMMA, { extrasPaise: 12.5 })));
+  });
+
+  it('CAN write a Settlement with a negative adjustment inside the bound', async () => {
+    await seed(async (db) => setDoc(doc(db, farmPath(FARM_A, 'settlements', SETTLEMENT_ID)),
+      settlementDoc(FARM_A, 'VOIDED', SON)));
+    await assertSucceeds(setDoc(doc(amma(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID)),
+      settlementDoc(FARM_A, 'PAID', AMMA, { adjustmentPaise: -5000 })));
+  });
+
   it('CAN re-settle VOIDED -> PAID', async () => {
     await seed(async (db) => setDoc(doc(db, farmPath(FARM_A, 'settlements', SETTLEMENT_ID)),
       settlementDoc(FARM_A, 'VOIDED', SON)));

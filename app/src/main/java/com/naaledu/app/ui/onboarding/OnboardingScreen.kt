@@ -591,7 +591,10 @@ private fun OnboardingBottomBar(
     onCreateFarm: () -> Unit,
     onJoinFarm: () -> Unit,
 ) {
-    val showCta = authUser == null || uiState.mode != OnboardingMode.CHOOSE
+    // Debug builds also offer the in-memory demo to a signed-in user on the choose screen (QA walks
+    // without touching the real farm). BuildConfig.DEBUG is a compile-time false in release.
+    val showDebugDemoOnly = BuildConfig.DEBUG && authUser != null && uiState.mode == OnboardingMode.CHOOSE
+    val showCta = authUser == null || uiState.mode != OnboardingMode.CHOOSE || showDebugDemoOnly
     if (!showCta) return
 
     Surface(color = NaaleduColors.PaperCanvas) {
@@ -631,27 +634,9 @@ private fun OnboardingBottomBar(
                             onClick = onGoogleSignIn,
                             containerColor = NaaleduColors.PresentInk,
                         )
-                        if (BuildConfig.DEBUG) {
-                            OutlinedButton(
-                                onClick = onEnterDemoMode,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = MinTouchTarget),
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = NaaleduColors.AdvanceSurface,
-                                    contentColor = NaaleduColors.AdvanceInk,
-                                ),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.onb_demo_preview),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
+                        if (BuildConfig.DEBUG) DebugDemoButton(onEnterDemoMode)
                     }
+                    showDebugDemoOnly -> DebugDemoButton(onEnterDemoMode)
                     uiState.mode == OnboardingMode.START_FARM -> PrimaryBottomButton(
                         text = stringResource(R.string.onb_create_button),
                         onClick = onCreateFarm,
@@ -667,5 +652,28 @@ private fun OnboardingBottomBar(
                 }
             }
         }
+    }
+}
+
+/** Debug-only entry to the in-memory demo. Never composed in release (BuildConfig.DEBUG == false). */
+@Composable
+private fun DebugDemoButton(onEnterDemoMode: () -> Unit) {
+    OutlinedButton(
+        onClick = onEnterDemoMode,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = MinTouchTarget),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = NaaleduColors.AdvanceSurface,
+            contentColor = NaaleduColors.AdvanceInk,
+        ),
+    ) {
+        Text(
+            text = stringResource(R.string.onb_demo_preview),
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+        )
     }
 }

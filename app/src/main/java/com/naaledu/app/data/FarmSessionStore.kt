@@ -41,6 +41,10 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -168,6 +172,17 @@ class FarmSessionStore @Inject constructor(
         scope.launch {
             authRepository.currentUser.collect { user ->
                 onAuthChanged(user)
+            }
+        }
+        // Midnight rollover: "today" used to change only when a Firestore snapshot arrived, so an
+        // app left open overnight on a quiet farm defaulted attendance/money to yesterday.
+        // Doze can delay this tick; MainActivity also calls refreshToday() on every resume.
+        scope.launch {
+            while (isActive) {
+                val now = LocalDateTime.now()
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+                delay(Duration.between(now, nextMidnight).toMillis() + MIDNIGHT_SLACK_MS)
+                refreshToday()
             }
         }
     }
@@ -308,11 +323,15 @@ class FarmSessionStore @Inject constructor(
     }
 
     override fun refreshToday(today: LocalDate) {
-        _state.update { it.copy(today = today) }
+        _state.update { if (it.today == today) it else it.copy(today = today) }
     }
 
     override fun clearAccessRevokedNotice() {
         _state.update { it.copy(accessRevokedNotice = false) }
+    }
+
+    private companion object {
+        const val MIDNIGHT_SLACK_MS = 1_000L
     }
 
     private data class CoreFarmSnapshot(

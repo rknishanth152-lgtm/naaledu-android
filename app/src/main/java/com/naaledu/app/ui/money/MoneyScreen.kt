@@ -41,6 +41,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
@@ -135,12 +141,14 @@ fun MoneyScreen(
                 }
                 Surface(
                     color = NaaleduColors.CardSurface,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                    modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
+                            // Ride above the number keyboard so "Add extra · ₹250" stays tappable
+                            // while typing (it used to sit hidden behind the IME).
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             .padding(16.dp),
                     ) {
                         PrimaryBottomButton(

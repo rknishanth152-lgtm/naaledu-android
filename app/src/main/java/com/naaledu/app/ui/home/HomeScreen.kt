@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -266,7 +267,7 @@ private fun HomeHeader(
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = NaaleduColors.InkPrimary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -350,24 +351,32 @@ private fun HomeConflictBanner(
                 tint = NaaleduColors.WarningInk,
                 modifier = Modifier.size(26.dp),
             )
-            Text(
-                text = stringResource(R.string.home_conflict_banner, count),
-                style = MaterialTheme.typography.titleSmall,
-                color = NaaleduColors.WarningInk,
+            // Message gets the full width; the action sits on its own line below it. In a single Row
+            // the Tamil action label took most of the width and broke the message mid-syllable.
+            Column(
                 modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.home_conflict_action),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = NaaleduColors.WarningInk,
-            )
-            Icon(
-                imageVector = NaaleduIcons.ChevronRight,
-                contentDescription = null,
-                tint = NaaleduColors.WarningInk,
-                modifier = Modifier.size(20.dp),
-            )
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = pluralStringResource(R.plurals.home_conflict_banner, count, count),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = NaaleduColors.WarningInk,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.home_conflict_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = NaaleduColors.WarningInk,
+                    )
+                    Icon(
+                        imageVector = NaaleduIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = NaaleduColors.WarningInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -458,7 +467,7 @@ private fun TodayStrip(
                 ink = NaaleduColors.HalfInk,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp),
+                    .padding(start = 8.dp),
             )
             VerticalHairline()
             LedgerStat(
@@ -468,13 +477,13 @@ private fun TodayStrip(
                 ink = NaaleduColors.AbsentInk,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp),
+                    .padding(start = 8.dp),
             )
             Icon(
                 imageVector = NaaleduIcons.ChevronRight,
                 contentDescription = null,
                 tint = NaaleduColors.InkMuted,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
         LedgerRule()
@@ -575,7 +584,7 @@ private fun WeekSoFarBottomStrip(
                     text = stringResource(R.string.home_week_so_far),
                     style = MaterialTheme.typography.bodySmall,
                     color = NaaleduColors.InkSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(

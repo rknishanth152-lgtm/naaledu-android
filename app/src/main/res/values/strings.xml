@@ -185,8 +185,8 @@
     <!-- Week register (view-only) -->
     <string name="reg_title">Week register</string>
     <string name="reg_view_only_note">Only for looking. Mark attendance on the daily screen.</string>
-    <string name="reg_last_week">‹ Last week</string>
-    <string name="reg_next_week">Next ›</string>
+    <string name="reg_last_week">Last week</string>
+    <string name="reg_next_week">Next</string>
     <string name="reg_col_days">Days</string>
     <string name="reg_day_su">Su</string>
     <string name="reg_day_mo">Mo</string>
@@ -203,7 +203,7 @@
     <string name="wg_title">Workers &amp; Groups</string>
     <string name="wg_tab_workers">Workers</string>
     <string name="wg_tab_groups">Groups</string>
-    <string name="wg_tab_family">Family phones</string>
+    <string name="wg_tab_family">Family</string>
     <string name="wg_settings">Settings</string>
     <string name="group_add">Add group</string>
     <string name="group_edit">Edit group</string>
@@ -239,7 +239,7 @@
     <string name="worker_photo_cd">Photo of %1$s</string>
 
     <!-- Family phones, invites & settings -->
-    <string name="family_title">Family phones</string>
+    <string name="family_title">Family</string>
     <string name="family_invite">Invite family member</string>
     <string name="family_code_title">Family code</string>
     <string name="family_code_valid">Valid for 24 hours</string>
@@ -287,7 +287,10 @@
     <string name="onb_setup_title">Set up your farm</string>
     <string name="onb_sign_out">Sign out</string>
     <string name="onb_add_another_farm">Start or join another farm</string>
-    <string name="home_conflict_banner">%1$d attendance records need your check</string>
+    <plurals name="home_conflict_banner">
+        <item quantity="one">%1$d attendance record needs your check</item>
+        <item quantity="other">%1$d attendance records need your check</item>
+    </plurals>
     <string name="home_conflict_action">Check now</string>
     <string name="home_no_workers_hint">Add a group and workers in Workers &amp; Groups to begin.</string>
     <string name="att_no_workers">No active workers yet.</string>

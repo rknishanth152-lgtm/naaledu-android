@@ -57,9 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,6 +82,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.topHairline
+import com.naaledu.app.core.designsystem.SegmentOption
+import com.naaledu.app.core.designsystem.SegmentedToggle
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
@@ -289,7 +289,7 @@ fun WorkersGroupsScreen(
             if (showBottomBar) {
                 Surface(
                     color = NaaleduColors.CardSurface,
-                    border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                    modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
                 ) {
                     Box(
                         modifier = Modifier
@@ -339,31 +339,33 @@ fun WorkersGroupsScreen(
                 .consumeWindowInsets(innerPadding)
                 .imePadding(),
         ) {
-            // 3-segment tab bar: Workers | Groups | Family phones
-            val tabs = listOf(
-                stringResource(R.string.wg_tab_workers),
-                stringResource(R.string.wg_tab_groups),
-                stringResource(R.string.wg_tab_family),
-            )
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                tabs.forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = uiState.selectedTab == idx,
-                        onClick = {
-                            haptics.segmentTick()
-                            viewModel.selectTab(idx)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
-                        modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
-                    ) {
-                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            // 3-segment tab bar: Workers | Groups | Family
+            val workersLabel = stringResource(R.string.wg_tab_workers)
+            val groupsLabel = stringResource(R.string.wg_tab_groups)
+            val familyLabel = stringResource(R.string.wg_tab_family)
+            val tabOptions = remember(workersLabel, groupsLabel, familyLabel) {
+                listOf(workersLabel, groupsLabel, familyLabel).mapIndexed { idx, label ->
+                    SegmentOption(
+                        value = idx,
+                        label = label,
+                        icon = null,
+                        fill = NaaleduColors.InkPrimary,
+                        ink = NaaleduColors.InkSecondary,
+                    )
                 }
             }
+            // NaaleduCraft tactile toggle (no M3 checkmark, which ate ~30dp per segment and
+            // truncated the Tamil "Family" tab at 1.3x).
+            SegmentedToggle(
+                options = tabOptions,
+                selected = uiState.selectedTab,
+                onSelect = { idx ->
+                    haptics.segmentTick()
+                    viewModel.selectTab(idx)
+                },
+                labelMaxLines = 2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
 
             uiState.messageRes?.let { res ->
                 Surface(
@@ -629,8 +631,15 @@ fun WorkersGroupsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = MinTouchTarget),
+                        shape = NaaleduShape.Key,
+                        border = BorderStroke(1.5.dp, NaaleduColors.BorderStrong),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
                     ) {
-                        Text(stringResource(R.string.onb_add_another_farm))
+                        Text(
+                            text = stringResource(R.string.onb_add_another_farm),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                     OutlinedButton(
                         onClick = {
@@ -640,10 +649,15 @@ fun WorkersGroupsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = MinTouchTarget),
-                        border = BorderStroke(1.dp, NaaleduColors.CutInk),
+                        shape = NaaleduShape.Key,
+                        border = BorderStroke(1.5.dp, NaaleduColors.CutInk),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.CutInk),
                     ) {
-                        Text(stringResource(R.string.onb_sign_out))
+                        Text(
+                            text = stringResource(R.string.onb_sign_out),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             },
@@ -1065,7 +1079,7 @@ private fun AddWorkerWizardView(
         bottomBar = {
             Surface(
                 color = NaaleduColors.CardSurface,
-                border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
             ) {
                 Box(
                     modifier = Modifier

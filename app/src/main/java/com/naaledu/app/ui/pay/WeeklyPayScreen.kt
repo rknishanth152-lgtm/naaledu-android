@@ -52,6 +52,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -515,6 +517,7 @@ private fun WeeklyPayHeaderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WeeklyPayWorkerCard(
     item: WeeklyPayWorkerItem,
@@ -551,13 +554,14 @@ private fun WeeklyPayWorkerCard(
         color = if (item.isPaid) NaaleduColors.PaperSubtle else NaaleduColors.CardSurface,
         border = border,
     ) {
-      Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-        Box(
-            Modifier
-                .width(6.dp)
-                .fillMaxHeight()
-                .background(spine),
-        )
+      // Spine is drawn, not measured: IntrinsicSize.Min under-reported the wrapping FlowRow and
+      // clipped the "to pay" amount at the bottom of the card.
+      Row(
+          modifier = Modifier.drawBehind {
+              drawRect(spine, size = Size(6.dp.toPx(), size.height))
+          },
+      ) {
+        Spacer(Modifier.width(6.dp))
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
             // Card summary header — tap to expand/collapse
             Row(
@@ -576,18 +580,22 @@ private fun WeeklyPayWorkerCard(
                     size = 52.dp,
                     square = true,
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                // Three stacked lines (name / days + tags / to-pay + amount). The old single Row gave the
+                // unweighted "to pay" column priority, so in Tamil names collapsed to "Ka…" and the
+                // "changes" tag was squeezed to 0dp (one glyph per line, ~290dp tall card).
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = item.worker.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = stringResource(
@@ -610,32 +618,35 @@ private fun WeeklyPayWorkerCard(
                                 )
                             }
                         }
+                        if (item.isPaid) {
+                            StateBadge(
+                                state = SemanticState.PRESENT,
+                                text = if (!item.paidByName.isNullOrBlank()) {
+                                    stringResource(R.string.pay_paid_by, item.paidByName)
+                                } else {
+                                    stringResource(R.string.pay_paid)
+                                },
+                                icon = NaaleduIcons.Lock,
+                            )
+                        } else if (item.hasOpenConflict) {
+                            StateBadge(
+                                state = SemanticState.CONFLICT,
+                                text = stringResource(R.string.state_conflict),
+                            )
+                        }
                     }
-                    if (item.isPaid) {
-                        StateBadge(
-                            state = SemanticState.PRESENT,
-                            text = if (!item.paidByName.isNullOrBlank()) {
-                                stringResource(R.string.pay_paid_by, item.paidByName)
-                            } else {
-                                stringResource(R.string.pay_paid)
-                            },
-                            icon = NaaleduIcons.Lock,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pay_to_pay),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NaaleduColors.InkSecondary,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f),
                         )
-                    } else if (item.hasOpenConflict) {
-                        StateBadge(
-                            state = SemanticState.CONFLICT,
-                            text = stringResource(R.string.state_conflict),
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = stringResource(R.string.pay_to_pay),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NaaleduColors.InkSecondary,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (item.isPaid) {
                             Icon(NaaleduIcons.Lock, contentDescription = null, tint = NaaleduColors.PresentInk, modifier = Modifier.size(18.dp))
                         }
@@ -647,6 +658,7 @@ private fun WeeklyPayWorkerCard(
                                 item.hasOpenConflict -> NaaleduColors.WarningInk
                                 else -> NaaleduColors.InkPrimary
                             },
+                            maxLines = 1,
                         )
                     }
                 }

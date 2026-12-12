@@ -11,3 +11,6 @@ captures/
 *.keystore
 firebase/rules-tests/node_modules/
 firestore-debug.log
+
+# Kotlin compiler caches
+.kotlin/

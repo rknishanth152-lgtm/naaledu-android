@@ -20,6 +20,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
             val language by appViewModel.language.collectAsStateWithLifecycle()
             val session by appViewModel.session.collectAsStateWithLifecycle()
             val activeUndo by appViewModel.activeUndo.collectAsStateWithLifecycle()
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appViewModel.onAppResumed() }
 
             // Back stack is hoisted ABOVE NaaleduLocaleProvider so EN | தமிழ் switches keep it intact.
             val backStack = remember { mutableStateListOf<NaaleduRoute>(NaaleduRoute.Onboarding()) }

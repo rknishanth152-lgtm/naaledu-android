@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
@@ -53,6 +54,11 @@ class AppViewModel @Inject constructor(
 
     fun dismissUndo(eventId: Long) {
         undoManager.dismiss(eventId)
+    }
+
+    /** Re-reads the calendar date on every resume (midnight rollover while backgrounded / in Doze). */
+    fun onAppResumed() {
+        farmSessionSource.refreshToday(LocalDate.now())
     }
 
     fun clearAccessRevokedNotice() {

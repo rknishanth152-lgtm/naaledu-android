@@ -84,3 +84,15 @@ Android Studio and a normal terminal do not need it.
 - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: 115 passing.
 - `lintDebug`: 0 errors, 49 warnings (all pre-existing: UnusedResources, NewerVersionAvailable, PluralsCandidate, ...), 0 `MissingTranslation`; 0 `village` / `கிராமம்` hits in `res/`.
 - `assembleDebug assembleRelease`: BUILD SUCCESSFUL.
+
+## Release-readiness audit (2026-12-12)
+
+### Build changes
+- `release { isMinifyEnabled = true; isShrinkResources = true }` (was off for v1).
+- `proguard-rules.pro` only needs the Credential Manager → Play Services provider keep rule plus line-number attributes. Firestore docs are mapped by hand, and the libraries ship consumer rules. The unsigned release APK is 6.3 MB (debug is 57.7 MB). Keep `app/build/outputs/mapping/release/mapping.txt` per release.
+- Manifest: `dataExtractionRules` (excludes everything from cloud backup and from Android 12+ device transfer), `fullBackupContent="false"`, `usesCleartextTraffic="false"`.
+- Compose compiler reports via `--init-script .claude/skills/jetpack-compose-audit/scripts/compose-reports.init.gradle` → `app/build/compose_audit/`: Strong Skipping on, named composables 71/71 skippable.
+
+### Evidence
+- See `COMPOSE-AUDIT-REPORT.md` and `SECURITY-AUDIT.md`.
+- `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: 117 passing (adds settlement paise-bound tests).

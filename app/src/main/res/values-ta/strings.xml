@@ -81,7 +81,7 @@
     <string name="home_today_card_cd">இன்றைய வருகை. தினசரி வருகையைத் திறக்கும்.</string>
     <string name="home_count_present">வந்தவர்</string>
     <string name="home_count_half">அரை நாள்</string>
-    <string name="home_count_not_marked">குறிக்கவில்லை</string>
+    <string name="home_count_not_marked">மீதம்</string>
     <string name="home_btn_attendance">வருகை</string>
     <string name="home_btn_money">பணம் கொடு / பிடி</string>
     <string name="home_btn_weekly_pay">வாரச் சம்பளம்</string>
@@ -171,7 +171,7 @@
     <string name="pay_still_to_recover">இன்னும் %1$s முன்பணம் பிடிக்க வேண்டும்</string>
     <string name="pay_write_off">தள்ளுபடி செய்</string>
     <string name="pay_write_off_confirm">%1$s தள்ளுபடி செய்யவா? பிறகு திரும்பப் பிடிக்கப்படாது.</string>
-    <string name="pay_change_final">இறுதித் தொகையை மாற்று</string>
+    <string name="pay_change_final">தொகையை மாற்று</string>
     <string name="pay_mark_paid">கொடுத்ததாகக் குறி</string>
     <string name="pay_paid">கொடுத்தாச்சு</string>
     <string name="pay_unmark_paid">கொடுத்ததை நீக்கு</string>
@@ -185,8 +185,8 @@
     <!-- Week register (view-only) -->
     <string name="reg_title">வாரப் பதிவேடு</string>
     <string name="reg_view_only_note">பார்ப்பதற்கு மட்டும். வருகையைத் தினசரி திரையில் குறியுங்கள்.</string>
-    <string name="reg_last_week">‹ கடந்த வாரம்</string>
-    <string name="reg_next_week">அடுத்து ›</string>
+    <string name="reg_last_week">கடந்த வாரம்</string>
+    <string name="reg_next_week">அடுத்து</string>
     <string name="reg_col_days">நாள்</string>
     <string name="reg_day_su">ஞா</string>
     <string name="reg_day_mo">தி</string>
@@ -203,7 +203,7 @@
     <string name="wg_title">ஆட்கள் &amp; குழுக்கள்</string>
     <string name="wg_tab_workers">ஆட்கள்</string>
     <string name="wg_tab_groups">குழுக்கள்</string>
-    <string name="wg_tab_family">குடும்ப போன்கள்</string>
+    <string name="wg_tab_family">குடும்பம்</string>
     <string name="wg_settings">அமைப்புகள்</string>
     <string name="group_add">குழுவைச் சேர்</string>
     <string name="group_edit">குழுவை மாற்று</string>
@@ -239,7 +239,7 @@
     <string name="worker_photo_cd">%1$s புகைப்படம்</string>
 
     <!-- Family phones, invites & settings -->
-    <string name="family_title">குடும்ப போன்கள்</string>
+    <string name="family_title">குடும்பம்</string>
     <string name="family_invite">குடும்பத்தினரை அழை</string>
     <string name="family_code_title">குடும்பக் குறியீடு</string>
     <string name="family_code_valid">24 மணி நேரம் செல்லும்</string>
@@ -287,7 +287,10 @@
     <string name="onb_setup_title">உங்கள் பண்ணையை அமைக்கவும்</string>
     <string name="onb_sign_out">வெளியேறு</string>
     <string name="onb_add_another_farm">வேறு பண்ணை தொடங்கு / சேர்</string>
-    <string name="home_conflict_banner">%1$d வருகைப் பதிவுகளைச் சரிபார்க்க வேண்டும்</string>
+    <plurals name="home_conflict_banner">
+        <item quantity="one">%1$d வருகைப் பதிவைச் சரிபார்க்க வேண்டும்</item>
+        <item quantity="other">%1$d வருகைப் பதிவுகளைச் சரிபார்க்க வேண்டும்</item>
+    </plurals>
     <string name="home_conflict_action">இப்போது சரிபார்</string>
     <string name="home_no_workers_hint">தொடங்க ஆட்கள் &amp; குழுக்கள் பகுதியில் குழுவையும் ஆட்களையும் சேருங்கள்.</string>
     <string name="att_no_workers">செயலில் உள்ள ஆட்கள் இன்னும் இல்லை.</string>

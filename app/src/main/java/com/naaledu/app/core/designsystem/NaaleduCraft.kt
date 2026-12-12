@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -59,6 +63,15 @@ object NaaleduShape {
 }
 
 /** Crisp 1dp warm hairline used for ledger rows instead of boxing everything in cards. */
+/**
+ * Hairline on the top edge only, drawn over the content. Used for bottom action bars so they read
+ * as one ruled strip instead of a bordered box whose side edges show at the screen edges.
+ */
+fun Modifier.topHairline(color: Color = NaaleduColors.BorderHairline): Modifier = drawWithContent {
+    drawContent()
+    drawLine(color, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+}
+
 @Composable
 fun LedgerRule(modifier: Modifier = Modifier, color: Color = NaaleduColors.BorderHairline, thickness: Dp = 1.dp) {
     Box(
@@ -156,10 +169,12 @@ fun <T> SegmentedToggle(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    labelMaxLines: Int = 1,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(16.dp))
             .background(NaaleduColors.PaperSubtle)
             .border(1.dp, NaaleduColors.BorderHairline, RoundedCornerShape(16.dp))
@@ -172,6 +187,7 @@ fun <T> SegmentedToggle(
             Row(
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .defaultMinSize(minHeight = 52.dp)
                     .clip(NaaleduShape.Segment)
                     .then(
@@ -184,7 +200,7 @@ fun <T> SegmentedToggle(
                         },
                     )
                     .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option.value) }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = if (option.icon != null) 10.dp else 6.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -197,7 +213,8 @@ fun <T> SegmentedToggle(
                     text = option.label,
                     style = MaterialTheme.typography.labelLarge,
                     color = tint,
-                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    maxLines = labelMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -276,7 +293,7 @@ fun LedgerStat(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = NaaleduColors.InkSecondary,
-            maxLines = 1,
+            maxLines = 2, // Tamil "குறிக்கவில்லை" needs a second line in a third of a 360dp row
             overflow = TextOverflow.Ellipsis,
         )
     }

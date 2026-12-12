@@ -388,6 +388,16 @@ service cloud.firestore {
         d.deleted is bool;
     }
 
+    // Settlement amounts: whole paise, 0..₹1 crore (a week of the largest allowed wage is ~₹7 lakh).
+    // Bounds stop a corrupt or hostile client from writing absurd totals into the shared ledger.
+    function maxSettlementPaise() {
+      return 1000000000;
+    }
+
+    function isSettlementPaise(v) {
+      return v is int && v >= 0 && v <= maxSettlementPaise();
+    }
+
     function isValidSettlement(farmId, settlementId) {
       let d = request.resource.data;
       return hasOnlyAllowedFields([
@@ -408,14 +418,15 @@ service cloud.firestore {
         isIsoDate(d.weekStart) &&
         isIsoDate(d.weekEnd) &&
         settlementId == d.weekStart + '_' + d.weekEnd + '_' + d.workerId &&
-        d.wagesPaise is int && d.wagesPaise >= 0 &&
-        d.extrasPaise is int && d.extrasPaise >= 0 &&
-        d.cutsPaise is int && d.cutsPaise >= 0 &&
-        d.advancesPaise is int && d.advancesPaise >= 0 &&
-        d.carriedInPaise is int && d.carriedInPaise >= 0 &&
+        isSettlementPaise(d.wagesPaise) &&
+        isSettlementPaise(d.extrasPaise) &&
+        isSettlementPaise(d.cutsPaise) &&
+        isSettlementPaise(d.advancesPaise) &&
+        isSettlementPaise(d.carriedInPaise) &&
         d.adjustmentPaise is int &&
-        d.paidAmountPaise is int && d.paidAmountPaise >= 0 &&
-        d.carriedOutPaise is int && d.carriedOutPaise >= 0 &&
+        d.adjustmentPaise >= -maxSettlementPaise() && d.adjustmentPaise <= maxSettlementPaise() &&
+        isSettlementPaise(d.paidAmountPaise) &&
+        isSettlementPaise(d.carriedOutPaise) &&
         d.status in ['NEW', 'PAID', 'VOIDED'] &&
         d.paymentMode == 'CASH' &&
         (!('paidByUid' in d) || d.paidByUid == null || isNonEmptyString(d.paidByUid, 128)) &&

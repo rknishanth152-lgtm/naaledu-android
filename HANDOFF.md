@@ -1,6 +1,6 @@
-# Naaledu Handoff — after Run 3 (Verification & Hardening)
+# Naaledu Handoff — after the Release-Readiness Audit
 
-Branch: `master` (last Run 3 commit `2ae021c`). Runs 1–3 are done: foundation, Spark Firebase sync and 6 screens, the Sunlit Field Ledger redesign, per-worker daily wages (§5), and Run 3's verification gates (§6).
+Branch: `master` (last Run 3 commit `2ae021c`). Runs 1–3 are done: foundation, Spark Firebase sync and 6 screens, the Sunlit Field Ledger redesign, per-worker daily wages (§5), and Run 3's verification gates (§6). The final release-readiness audit (§6a) adds on-device UI polish, `COMPOSE-AUDIT-REPORT.md` and `SECURITY-AUDIT.md`.
 All strings in `res/values/strings.xml` + `res/values-ta/strings.xml` (307 matched keys; never `"village"`/`"கிராமம்"`). Hex colours only in `NaaleduColors.kt` (drawables use `res/values/colors.xml`).
 
 ## 1. Design System (`app/src/main/java/com/naaledu/app/core/designsystem/`)
@@ -73,10 +73,46 @@ Spark-only check: no `firebase-storage`, `PhoneAuthProvider`, Firebase `-ktx` or
 - `.firebaserc`: sets the CLI default project to `naaledu-f7cd3`. The emulator tests still run only on the emulator, but `firebase deploy` now targets the real project.
 
 ### Open items / next steps
-- Deploy the hardened rules once reviewed: `firebase deploy --only firestore:rules` (the deployed copy predates the Run 3 `workerLocks` fix).
+- Deploy the hardened rules once reviewed: `firebase deploy --only firestore:rules` (the deployed copy predates the Run 3 `workerLocks` fix and the audit's settlement bounds).
 - Release signing: add a local keystore + `signingConfig` (keep `*.jks` out of git) before installing a release build.
-- Not covered by automated tests: on-device check of the re-spaced `ic_weekly_pay` at 24dp/36dp, and Workers & Groups / Onboarding at 1.3x Tamil.
+- Not covered by automated tests: Workers & Groups / Onboarding at 1.3x Tamil on a real device. These were checked at 1.0x Tamil in the audit, plus Robolectric at 1.3x.
 - Lint nags you may want to clear: 25 `UnusedResources`, newer Hilt 2.61 / Coil 3.7.0 / google-services 4.6.0 (the contract pins Coil 3.6.1).
+
+## 6a. Release-Readiness Audit (2026-12-12)
+Full reports: `COMPOSE-AUDIT-REPORT.md` (score 84/100) and `SECURITY-AUDIT.md` (no High/Critical issues).
+
+Gates after the audit:
+- `testDebugUnitTest`: 62 tests, 0 failures.
+- `lintDebug`: 0 errors, 47 warnings, 0 `MissingTranslation`, 0 `village`/`கிராமம்`.
+- `assembleDebug` and `assembleRelease` succeed, with R8 and resource shrinking on.
+- Rules emulator: 117 passing.
+
+**UI polish.** Checked on a vivo V2404 (393dp, EN + Tamil):
+- Workers / Groups / Family tabs now use the NaaleduCraft `SegmentedToggle` (no M3 checkmark). "Family phones" is now "Family / குடும்பம்".
+- Home conflict banner is stacked; the message is no longer one syllable per line. The text uses `<plurals>`.
+- Weekly Pay card is now 3 lines (name / FlowRow of tags / "to pay" + amount). The spine is drawn, which removed the `IntrinsicSize.Min` clipping.
+- Week Register columns stretch to fit the screen; totals show "5½"; the doubled ‹ › chevrons are removed; the date range breaks only around the dash.
+- Conflict card buttons and the Settings dialog buttons are stacked full-width Key buttons.
+- Bottom bars use `Modifier.topHairline()`. The Give/Cut CTA rides above the keyboard (`navigationBars ∪ ime`).
+- Top bar, sync line, Step-2 counts, quick-fill buttons and ledger stat labels allow 2 lines instead of ellipsising Tamil.
+
+**Logic.**
+- Midnight rollover: `FarmSessionStore` ticks at midnight, and `MainActivity` refreshes "today" on resume. Before this, an app left open overnight defaulted attendance and money to yesterday.
+- `SegmentedToggle` option lists are remembered.
+- A debug-only demo button is available for signed-in users on the onboarding CHOOSE screen.
+
+**Security.**
+- R8 and `shrinkResources` are on (unsigned release APK is 6.3 MB).
+- `data_extraction_rules.xml` excludes all data from cloud backup and device transfer. Added `fullBackupContent="false"` and `usesCleartextTraffic="false"`.
+- Settlement paise fields are bounded in `firestore.rules` (0..₹1 crore; adjustment ±₹1 crore), with 2 new rules tests.
+
+**Owner actions before Play upload** (details in `SECURITY-AUDIT.md` §7):
+1. Release keystore and `signingConfig`.
+2. Add the release SHA-1 and SHA-256 to Firebase, and restrict the Android API key.
+3. Review, then `firebase deploy --only firestore:rules` (not deployed yet). Enable App Check enforcement.
+4. Smoke-test the signed release build (sign-in, offline attendance, mark paid).
+
+The optional `mobile-mcp`, `android-development` and `security-audit-skills` skills were not installed. The on-device walk used `adb screencap` and `uiautomator`.
 
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell

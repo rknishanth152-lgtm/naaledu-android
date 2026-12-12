@@ -102,7 +102,9 @@ fun NaaleduTopBar(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkPrimary,
-                        maxLines = 1,
+                        // Two lines: Tamil titles ("உங்கள் பண்ணையை அமைக்கவும்", "இன்று யார் வந்தார்கள்?")
+                        // ellipsized after one word next to an action.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (subtitle != null) {
@@ -110,7 +112,7 @@ fun NaaleduTopBar(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = NaaleduColors.InkSecondary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -215,7 +217,7 @@ fun SyncStatusLine(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = if (isPending) NaaleduColors.WarningInk else NaaleduColors.InkSecondary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

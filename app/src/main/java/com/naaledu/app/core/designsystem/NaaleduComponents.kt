@@ -208,25 +208,29 @@ fun ConflictWarningCard(
                 Text(title, style = MaterialTheme.typography.titleMedium, color = NaaleduColors.WarningInk)
             }
             Text(message, style = MaterialTheme.typography.bodyLarge, color = NaaleduColors.InkPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onKeepTheirs,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = MinTouchTarget),
-                    border = androidx.compose.foundation.BorderStroke(1.5.dp, NaaleduColors.WarningInk),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.WarningInk),
-                ) { Text(keepTheirsLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+            // Stacked full-width keys: side by side, the Tamil labels ("Appa குறித்ததை வை") broke
+            // into three lines inside pills.
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onKeepMine,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = MinTouchTarget),
+                    shape = NaaleduShape.Key,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = NaaleduColors.WarningInk,
                         contentColor = NaaleduColors.CardSurface,
                     ),
                 ) { Text(keepMineLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+                OutlinedButton(
+                    onClick = onKeepTheirs,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = MinTouchTarget),
+                    shape = NaaleduShape.Key,
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, NaaleduColors.WarningInk),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.WarningInk),
+                ) { Text(keepTheirsLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
             }
         }
     }

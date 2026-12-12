@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
+import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.designsystem.ConflictWarningCard
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
@@ -146,7 +150,7 @@ fun DailyAttendanceScreen(
         bottomBar = {
             Surface(
                 color = NaaleduColors.CardSurface,
-                border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                modifier = Modifier.topHairline(NaaleduColors.BorderHairline),
             ) {
                 Box(
                     modifier = Modifier
@@ -343,7 +347,8 @@ private fun AttendanceStep1Content(
                             stringResource(R.string.att_same_as_last, "—")
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -364,7 +369,8 @@ private fun AttendanceStep1Content(
                     Text(
                         text = stringResource(R.string.att_everyone_came),
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -504,23 +510,31 @@ private fun ModeSelectorBar(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel(stringResource(R.string.att_mode_label))
-        SegmentedToggle(
-            options = listOf(
+        val presentLabel = stringResource(R.string.att_mode_present)
+        val halfLabel = stringResource(R.string.att_mode_half)
+        val checkIcon = NaaleduIcons.Check
+        val halfIcon = NaaleduIcons.Half
+        // Remembered so the toggle's options param is not a fresh list on every recomposition.
+        val options = remember(presentLabel, halfLabel, checkIcon, halfIcon) {
+            listOf(
                 SegmentOption(
                     value = AttendanceMark.PRESENT,
-                    label = stringResource(R.string.att_mode_present),
-                    icon = NaaleduIcons.Check,
+                    label = presentLabel,
+                    icon = checkIcon,
                     fill = NaaleduColors.PresentInk,
                     ink = NaaleduColors.PresentInk,
                 ),
                 SegmentOption(
                     value = AttendanceMark.HALF,
-                    label = stringResource(R.string.att_mode_half),
-                    icon = NaaleduIcons.Half,
+                    label = halfLabel,
+                    icon = halfIcon,
                     fill = NaaleduColors.HalfFill,
                     ink = NaaleduColors.HalfInk,
                 ),
-            ),
+            )
+        }
+        SegmentedToggle(
+            options = options,
             selected = activeMode,
             onSelect = onModeChange,
         )
@@ -651,7 +665,9 @@ private fun AttendanceStep2Content(
     ) {
         // 3 big counts: Present / Half day / Absent
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Step2CountCard(
@@ -769,9 +785,10 @@ private fun Step2CountCard(
 ) {
     Column(
         modifier = modifier
+            .fillMaxHeight()
             .clip(NaaleduShape.Key)
             .background(state.surface)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(
@@ -785,7 +802,7 @@ private fun Step2CountCard(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = state.ink,
-            maxLines = 1,
+            maxLines = 2, // "வரவில்லை" is wider than a third of a 360dp row
             overflow = TextOverflow.Ellipsis,
         )
     }
