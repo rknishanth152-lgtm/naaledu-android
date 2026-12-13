@@ -304,11 +304,6 @@ class WeeklyPayViewModel @Inject constructor(
     }
 
     fun requestUnmarkPaidPreview(workerId: String) {
-        val session = sessionSource.state.value
-        if (!session.isOwner) {
-            _uiState.update { it.copy(messageRes = R.string.error_owner_only, messageArg = null) }
-            return
-        }
         val item = findWorkerItem(workerId) ?: return
         val paidSettlement = item.settlement?.takeIf { it.status == SettlementStatus.PAID } ?: return
         val diff = PayCalculator.diffAgainstSettlement(paidSettlement, item.breakdown)

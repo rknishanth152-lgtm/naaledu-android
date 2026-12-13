@@ -2,11 +2,10 @@ package com.naaledu.app.domain.engine
 
 import com.naaledu.app.domain.model.MemberRole
 
-/** Actions that are strictly Owner-only. Day-to-day worker, wage, and group management are open to any farm member. */
+/** Actions that are strictly Owner-only. Day-to-day worker, wage, group, and pay management are open to any farm member. */
 enum class OwnerOnlyAction {
     DELETE_GROUP,
     REMOVE_MEMBER,
-    UNMARK_PAID,
     WRITE_OFF,
 }
 

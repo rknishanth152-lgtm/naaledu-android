@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,6 +82,7 @@ import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.core.i18n.RupeeFormatter
 import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
+import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
 @Composable
@@ -123,7 +125,7 @@ fun WeeklyPayScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 14.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 28.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -608,8 +610,9 @@ private fun WeeklyPayWorkerCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.pay_days_worked,
+                            text = pluralStringResource(
+                                R.plurals.pay_days_worked_plural,
+                                DayCountFormatter.pluralQuantity(item.breakdown.halfDayUnits),
                                 DayCountFormatter.fraction(item.breakdown.halfDayUnits),
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -628,22 +631,22 @@ private fun WeeklyPayWorkerCard(
                                 )
                             }
                         }
-                        if (item.isPaid) {
-                            StateBadge(
-                                state = SemanticState.PRESENT,
-                                text = if (!item.paidByName.isNullOrBlank()) {
-                                    stringResource(R.string.pay_paid_by, item.paidByName)
-                                } else {
-                                    stringResource(R.string.pay_paid)
-                                },
-                                icon = NaaleduIcons.Lock,
-                            )
-                        } else if (item.hasOpenConflict) {
-                            StateBadge(
-                                state = SemanticState.CONFLICT,
-                                text = stringResource(R.string.state_conflict),
-                            )
-                        }
+                    }
+                    if (item.isPaid) {
+                        StateBadge(
+                            state = SemanticState.PRESENT,
+                            text = if (!item.paidByName.isNullOrBlank()) {
+                                stringResource(R.string.pay_paid_by, item.paidByName)
+                            } else {
+                                stringResource(R.string.pay_paid)
+                            },
+                            icon = NaaleduIcons.Lock,
+                        )
+                    } else if (item.hasOpenConflict) {
+                        StateBadge(
+                            state = SemanticState.CONFLICT,
+                            text = stringResource(R.string.state_conflict),
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -651,10 +654,13 @@ private fun WeeklyPayWorkerCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.pay_to_pay),
+                            text = stringResource(
+                                if (item.isPaid) R.string.pay_paid_amount_label else R.string.pay_to_pay,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = NaaleduColors.InkSecondary,
-                            maxLines = 2,
+                            color = if (item.isPaid) NaaleduColors.PresentInk else NaaleduColors.InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         if (item.isPaid) {
@@ -858,13 +864,16 @@ private fun WeeklyPayWorkerCard(
 
                     if (!item.isPaid) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(
                                 onClick = onChangeFinalAmount,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .defaultMinSize(minHeight = MinTouchTarget),
                                 shape = NaaleduShape.Key,
                             ) {
@@ -878,6 +887,7 @@ private fun WeeklyPayWorkerCard(
                                 onClick = onAddMoney,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .defaultMinSize(minHeight = MinTouchTarget),
                                 shape = NaaleduShape.Key,
                             ) {
@@ -896,7 +906,7 @@ private fun WeeklyPayWorkerCard(
                             enabled = !isBusy && !item.hasOpenConflict,
                             onClick = onMarkPaid,
                         )
-                    } else if (isOwner) {
+                    } else {
                         OutlinedButton(
                             onClick = onUnmarkPaid,
                             enabled = !isBusy,
@@ -907,6 +917,8 @@ private fun WeeklyPayWorkerCard(
                             border = BorderStroke(1.5.dp, NaaleduColors.CutInk),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.CutInk),
                         ) {
+                            Icon(NaaleduIcons.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.pay_unmark_paid),
                                 style = MaterialTheme.typography.labelLarge,

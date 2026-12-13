@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -109,8 +110,16 @@ fun StateBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = state.ink, modifier = Modifier.size(18.dp))
-        Text(text = text, color = state.ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Icon(imageVector = icon, contentDescription = null, tint = state.ink, modifier = Modifier.size(16.dp))
+        Text(
+            text = text,
+            color = state.ink,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

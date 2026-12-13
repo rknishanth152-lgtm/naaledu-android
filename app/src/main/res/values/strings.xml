@@ -174,8 +174,9 @@
     <string name="pay_change_final">Change final amount</string>
     <string name="pay_mark_paid">Mark as paid</string>
     <string name="pay_paid">Paid</string>
+    <string name="pay_paid_amount_label">Paid</string>
     <string name="pay_unmark_paid">Un-mark paid</string>
-    <string name="pay_unmark_confirm">Un-mark paid for %1$s? Paid before: %2$s. New total: %3$s. Difference: %4$s.</string>
+    <string name="pay_unmark_confirm">Mark %1$s as unpaid for this week? This unlocks their attendance and money entries for this week.\n\nPaid before: %2$s · Current total: %3$s (%4$s)</string>
     <string name="pay_already_paid_by">Already paid by %1$s</string>
     <string name="pay_blocked_conflict">Fix the attendance warning before paying.</string>
     <string name="pay_missing_wage">No daily wage is set for some days. Open the worker profile to set a daily wage.</string>
@@ -276,7 +277,7 @@
     <string name="error_no_access">You no longer have access to this farm.</string>
     <string name="error_photo_too_large">This photo is too large. Try another one.</string>
     <string name="error_camera_unavailable">The camera is not available.</string>
-    <string name="error_week_locked">This week is paid and locked. Ask the owner to un-mark paid first.</string>
+    <string name="error_week_locked">This week is paid and locked. Un-mark paid on Weekly Pay first.</string>
     <string name="error_owner_only">Only the farm owner can do this.</string>
     <string name="error_name_required">Please enter a name.</string>
     <string name="error_wage_required">Please enter a daily wage.</string>
@@ -384,9 +385,9 @@
     <!-- Farm Summary & Complete Worker Profile -->
     <string name="summary_title">Farm Summary</string>
     <string name="summary_home_subtitle">Days worked, cash paid &amp; full history</string>
-    <string name="summary_period_week">This week</string>
-    <string name="summary_period_month">This month</string>
-    <string name="summary_period_all">All time</string>
+    <string name="summary_period_week">Week</string>
+    <string name="summary_period_month">Month</string>
+    <string name="summary_period_all">All</string>
     <string name="summary_cash_paid">Cash paid</string>
     <string name="summary_pending_balance">Pending</string>
     <string name="summary_worker_days">Worker days</string>
@@ -411,8 +412,8 @@
     <string name="profile_total_paid">Total paid</string>
     <string name="profile_pending_unpaid">Pending</string>
     <string name="profile_tab_attendance">Attendance</string>
-    <string name="profile_tab_money_pay">Money &amp; Pay</string>
-    <string name="profile_tab_wage_history">Wage history</string>
+    <string name="profile_tab_money_pay">Money</string>
+    <string name="profile_tab_wage_history">Wages</string>
     <string name="profile_empty_attendance">No worked days in this period.</string>
     <string name="profile_empty_money_pay">No settlements or money entries in this period.</string>
     <string name="profile_empty_wage_history">No wage history recorded yet.</string>
@@ -434,4 +435,25 @@
     <string name="money_recent_this_week">This week\'s entries for %1$s</string>
     <string name="money_entry_deleted">Money entry deleted</string>
     <string name="money_delete_confirm">Delete this %1$s of %2$s?</string>
+
+    <!-- Plurals & compact action labels -->
+    <plurals name="pay_days_worked_plural">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="summary_days_short_plural">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="group_workers_count_plural">
+        <item quantity="one">%1$d worker</item>
+        <item quantity="other">%1$d workers</item>
+    </plurals>
+    <plurals name="summary_conflicts_badge_plural">
+        <item quantity="one">%1$d conflict</item>
+        <item quantity="other">%1$d conflicts</item>
+    </plurals>
+    <string name="worker_photo_short">Photo</string>
+    <string name="worker_stop_short">Not coming</string>
+    <string name="worker_reactivate_short">Coming again</string>
 </resources>

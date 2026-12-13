@@ -657,7 +657,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Settlements (deterministic {weekStart}_{weekEnd}_{workerId}; NEW->PAID->(Owner)VOIDED->PAID)
+      // Settlements (deterministic {weekStart}_{weekEnd}_{workerId}; NEW->PAID->VOIDED->PAID)
       match /settlements/{settlementId} {
         allow read: if isFarmMember(farmId);
 
@@ -678,7 +678,6 @@ service cloud.firestore {
             (
               resource.data.status == 'PAID' &&
               request.resource.data.status == 'VOIDED' &&
-              isFarmOwner(farmId) &&
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
             )
           );
@@ -686,7 +685,8 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Worker Locks (members add paid dates; ONLY Owner removes dates on Un-mark Paid)
+      // Worker Locks (farm members add dates on Mark Paid and remove dates on Un-mark Paid;
+      // members cannot silently repoint an existing locked date to another settlement id)
       match /workerLocks/{workerId} {
         allow read: if isFarmMember(farmId);
         allow create: if isFarmMember(farmId) && isValidWorkerLock(farmId, workerId);
@@ -694,11 +694,7 @@ service cloud.firestore {
           isValidWorkerLock(farmId, workerId) &&
           areImmutableFieldsUnchanged(['farmId', 'workerId']) &&
           (
-            // Members may only ADD dates: no existing date removed or re-pointed to another settlement.
-            (
-              request.resource.data.lockedDates.diff(resource.data.lockedDates).removedKeys().size() == 0 &&
-              request.resource.data.lockedDates.diff(resource.data.lockedDates).changedKeys().size() == 0
-            ) ||
+            request.resource.data.lockedDates.diff(resource.data.lockedDates).changedKeys().size() == 0 ||
             isFarmOwner(farmId)
           );
         allow delete: if false;

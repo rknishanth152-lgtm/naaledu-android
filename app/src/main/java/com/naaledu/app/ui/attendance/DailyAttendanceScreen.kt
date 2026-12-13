@@ -97,6 +97,7 @@ import com.naaledu.app.domain.model.AttendanceMark
 import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
+import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
 @Composable
@@ -326,7 +327,7 @@ private fun AttendanceStep1Content(
             start = 12.dp,
             end = 12.dp,
             top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            bottom = safeBottomPadding(contentPadding, extra = 24.dp),
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -346,7 +347,9 @@ private fun AttendanceStep1Content(
         // Shortcut buttons: "Same as [last working day]" + "Everyone came"
         item(key = "shortcuts", span = { GridItemSpan(gridColumns) }, contentType = "shortcuts") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val lastDay = uiState.lastWorkingDay
@@ -355,6 +358,7 @@ private fun AttendanceStep1Content(
                     enabled = lastDay != null,
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .defaultMinSize(minHeight = MinTouchTarget),
                     shape = NaaleduShape.Key,
                     border = BorderStroke(1.5.dp, NaaleduColors.BorderHairline),
@@ -378,6 +382,7 @@ private fun AttendanceStep1Content(
                     enabled = uiState.tiles.isNotEmpty(),
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .defaultMinSize(minHeight = MinTouchTarget),
                     shape = NaaleduShape.Key,
                     border = BorderStroke(1.5.dp, NaaleduColors.PresentInk),
@@ -735,7 +740,7 @@ private fun AttendanceStep2Content(
             .padding(contentPadding)
             .consumeWindowInsets(contentPadding)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 3 big counts: Present / Half day / Absent

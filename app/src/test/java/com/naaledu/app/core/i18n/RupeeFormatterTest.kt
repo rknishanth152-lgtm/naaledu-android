@@ -55,4 +55,14 @@ class RupeeFormatterTest {
         assertEquals("1/2", DayCountFormatter.register(1))
         assertEquals("7", DayCountFormatter.register(14))
     }
+
+    @Test
+    fun `DayCountFormatter pluralQuantity selects singular for half and 1 day and plural otherwise`() {
+        assertEquals(2, DayCountFormatter.pluralQuantity(0))  // 0 days
+        assertEquals(1, DayCountFormatter.pluralQuantity(1))  // ½ day
+        assertEquals(1, DayCountFormatter.pluralQuantity(2))  // 1 day
+        assertEquals(2, DayCountFormatter.pluralQuantity(3))  // 1½ days
+        assertEquals(2, DayCountFormatter.pluralQuantity(4))  // 2 days
+        assertEquals(2, DayCountFormatter.pluralQuantity(11)) // 5½ days
+    }
 }

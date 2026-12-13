@@ -884,4 +884,61 @@ class ViewModelsTest {
         assertEquals(R.string.error_week_locked, vm.uiState.value.errorRes)
     }
 
+    @Test
+    fun `WeeklyPayViewModel allows Family Member to un-mark paid and unlocks week`() = runTest {
+        val paidSettlement = Settlement(
+            farmId = Fixtures.FARM,
+            workerId = Fixtures.murugan.id,
+            weekStart = Fixtures.SUN,
+            weekEnd = Fixtures.SAT,
+            wagesPaise = 60_000L,
+            extrasPaise = 0L,
+            cutsPaise = 0L,
+            advancesPaise = 0L,
+            carriedInPaise = 0L,
+            adjustmentPaise = 0L,
+            paidAmountPaise = 60_000L,
+            carriedOutPaise = 0L,
+            status = SettlementStatus.PAID,
+            paidByUid = Fixtures.AMMA,
+            paidAtEpochMs = 5_000L,
+        )
+        val att = Attendance(
+            Fixtures.FARM,
+            Fixtures.murugan.id,
+            Fixtures.FRI,
+            mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L)),
+        )
+        val session = baseSession(
+            role = MemberRole.MEMBER,
+            attendance = listOf(att),
+            settlements = listOf(paidSettlement),
+        )
+        val moneyRepo = FakeMoneyAndSettlementRepository()
+        val vm = WeeklyPayViewModel(session, FakeFarmRepository(), FakeAttendanceRepository(), moneyRepo)
+        advanceUntilIdle()
+
+        assertEquals(1, vm.uiState.value.summary.paidCount)
+        assertEquals(0L, vm.uiState.value.summary.totalRemainingToPayPaise)
+
+        // Family Member requests Un-mark Paid preview -> preview opens cleanly (no OwnerOnly error!)
+        vm.requestUnmarkPaidPreview(Fixtures.murugan.id)
+        assertNotNull(vm.uiState.value.unmarkPreview)
+        assertNull(vm.uiState.value.messageRes)
+
+        // Family Member confirms Un-mark Paid -> succeeds
+        vm.confirmUnmarkPaid()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.unmarkPreview)
+        assertEquals(R.string.pay_unmarked_toast, vm.uiState.value.messageRes)
+
+        // When Firestore emits the VOIDED settlement, totals & counts immediately revert to unpaid
+        session.state.value = session.state.value.copy(
+            settlementsWindow = listOf(paidSettlement.copy(status = SettlementStatus.VOIDED)),
+        )
+        advanceUntilIdle()
+        assertEquals(0, vm.uiState.value.summary.paidCount)
+        assertEquals(60_000L, vm.uiState.value.summary.totalRemainingToPayPaise)
+    }
+
 }

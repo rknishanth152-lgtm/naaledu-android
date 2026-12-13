@@ -174,8 +174,9 @@
     <string name="pay_change_final">தொகையை மாற்று</string>
     <string name="pay_mark_paid">கொடுத்ததாகக் குறி</string>
     <string name="pay_paid">கொடுத்தாச்சு</string>
-    <string name="pay_unmark_paid">கொடுத்ததை நீக்கு</string>
-    <string name="pay_unmark_confirm">%1$s-க்கு கொடுத்ததை நீக்கவா? முன்பு கொடுத்தது: %2$s. புதிய மொத்தம்: %3$s. வித்தியாசம்: %4$s.</string>
+    <string name="pay_paid_amount_label">கொடுத்தது</string>
+    <string name="pay_unmark_paid">பணம் கொடுத்ததை நீக்கு</string>
+    <string name="pay_unmark_confirm">%1$s-க்கு இந்த வாரம் பணம் கொடுத்ததை நீக்கவா? இதனால் இந்த வார வருகை மற்றும் பணப் பதிவுகள் மீண்டும் திறக்கப்படும்.\n\nமுன்பு கொடுத்தது: %2$s · தற்போதைய மொத்தம்: %3$s (%4$s)</string>
     <string name="pay_already_paid_by">%1$s ஏற்கனவே கொடுத்துவிட்டார்</string>
     <string name="pay_blocked_conflict">கொடுப்பதற்கு முன் வருகை எச்சரிக்கையைச் சரிசெய்யுங்கள்.</string>
     <string name="pay_missing_wage">சில நாட்களுக்குத் தினசரி கூலி இல்லை. பணியாளர் விவரத்தைத் திறந்து கூலியை அமைக்கவும்.</string>
@@ -276,7 +277,7 @@
     <string name="error_no_access">இந்தப் பண்ணையைத் திறக்க இனி அனுமதி இல்லை.</string>
     <string name="error_photo_too_large">இந்தப் புகைப்படம் மிகப் பெரியது. வேறொன்றை முயலுங்கள்.</string>
     <string name="error_camera_unavailable">கேமரா கிடைக்கவில்லை.</string>
-    <string name="error_week_locked">இந்த வாரம் கொடுத்துப் பூட்டப்பட்டது. முதலில் கொடுத்ததை நீக்க உரிமையாளரிடம் சொல்லுங்கள்.</string>
+    <string name="error_week_locked">இந்த வாரம் கொடுத்துப் பூட்டப்பட்டது. முதலில் வாரச் சம்பளத்தில் பணம் கொடுத்ததை நீக்கவும்.</string>
     <string name="error_owner_only">பண்ணை உரிமையாளர் மட்டுமே இதைச் செய்ய முடியும்.</string>
     <string name="error_name_required">பெயரை உள்ளிடுங்கள்.</string>
     <string name="error_wage_required">தினக் கூலியை உள்ளிடுங்கள்.</string>
@@ -384,8 +385,8 @@
     <!-- Farm Summary & Complete Worker Profile -->
     <string name="summary_title">பண்ணை சுருக்கம்</string>
     <string name="summary_home_subtitle">வேலை நாட்கள், கொடுத்த பணம் &amp; முழு வரலாறு</string>
-    <string name="summary_period_week">இந்த வாரம்</string>
-    <string name="summary_period_month">இந்த மாதம்</string>
+    <string name="summary_period_week">வாரம்</string>
+    <string name="summary_period_month">மாதம்</string>
     <string name="summary_period_all">மொத்தம்</string>
     <string name="summary_cash_paid">கொடுத்த பணம்</string>
     <string name="summary_pending_balance">பாக்கி</string>
@@ -411,8 +412,8 @@
     <string name="profile_total_paid">கொடுத்த மொத்தம்</string>
     <string name="profile_pending_unpaid">பாக்கி</string>
     <string name="profile_tab_attendance">வருகை</string>
-    <string name="profile_tab_money_pay">பணம் &amp; சம்பளம்</string>
-    <string name="profile_tab_wage_history">சம்பள வரலாறு</string>
+    <string name="profile_tab_money_pay">பணம்</string>
+    <string name="profile_tab_wage_history">கூலி</string>
     <string name="profile_empty_attendance">இந்தக் காலத்தில் வேலை நாட்கள் இல்லை.</string>
     <string name="profile_empty_money_pay">இந்தக் காலத்தில் சம்பளப் பட்டுவாடா அல்லது பணப் பதிவு இல்லை.</string>
     <string name="profile_empty_wage_history">சம்பள மாற்றப் பதிவுகள் இன்னும் இல்லை.</string>
@@ -434,4 +435,25 @@
     <string name="money_recent_this_week">%1$s — இந்த வாரப் பதிவுகள்</string>
     <string name="money_entry_deleted">பணப் பதிவு நீக்கப்பட்டது</string>
     <string name="money_delete_confirm">இந்த %2$s %1$s பதிவை நீக்கவா?</string>
+
+    <!-- Plurals & compact action labels -->
+    <plurals name="pay_days_worked_plural">
+        <item quantity="one">%1$s நாள்</item>
+        <item quantity="other">%1$s நாட்கள்</item>
+    </plurals>
+    <plurals name="summary_days_short_plural">
+        <item quantity="one">%1$s நாள்</item>
+        <item quantity="other">%1$s நாட்கள்</item>
+    </plurals>
+    <plurals name="group_workers_count_plural">
+        <item quantity="one">%1$d ஆள்</item>
+        <item quantity="other">%1$d ஆட்கள்</item>
+    </plurals>
+    <plurals name="summary_conflicts_badge_plural">
+        <item quantity="one">%1$d முரண்பாடு</item>
+        <item quantity="other">%1$d முரண்பாடுகள்</item>
+    </plurals>
+    <string name="worker_photo_short">புகைப்படம்</string>
+    <string name="worker_stop_short">வரவில்லை</string>
+    <string name="worker_reactivate_short">வருகிறார்</string>
 </resources>

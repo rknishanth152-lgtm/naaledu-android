@@ -488,8 +488,19 @@ describe('General RBAC — Member (Amma)', () => {
     await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'groups', GROUP)), { active: false }));
   });
 
-  it('CANNOT void a PAID Settlement', async () => {
-    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID)), { status: 'VOIDED' }));
+  it('CAN void a PAID Settlement and unlock its dates in workerLocks (Un-mark Paid)', async () => {
+    const db = amma();
+    const b = writeBatch(db);
+    b.update(doc(db, farmPath(FARM_A, 'settlements', SETTLEMENT_ID)), { status: 'VOIDED' });
+    const deletes = Object.fromEntries(Object.keys(weekDates()).map((d) => [d, deleteField()]));
+    b.set(doc(db, farmPath(FARM_A, 'workerLocks', W1)),
+      { farmId: FARM_A, workerId: W1, lockedDates: deletes, updatedAtEpochMs: T0 + 1 }, { merge: true });
+    await assertSucceeds(b.commit());
+  });
+
+  it('CANNOT change amounts while voiding a PAID Settlement', async () => {
+    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID)),
+      { status: 'VOIDED', paidAmountPaise: 1 }));
   });
 
   it('CANNOT double-pay a PAID Settlement', async () => {
@@ -506,8 +517,8 @@ describe('General RBAC — Member (Amma)', () => {
     await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'members', AMMA)), { role: 'OWNER' }));
   });
 
-  it('CANNOT unlock a date in workerLocks', async () => {
-    await assertFails(updateDoc(doc(amma(), farmPath(FARM_A, 'workerLocks', W1)),
+  it('CAN unlock a date in workerLocks on Un-mark Paid', async () => {
+    await assertSucceeds(updateDoc(doc(amma(), farmPath(FARM_A, 'workerLocks', W1)),
       { [`lockedDates.${LOCKED_DATE}`]: deleteField(), updatedAtEpochMs: T0 + 1 }));
   });
 
@@ -837,7 +848,8 @@ describe('Two-farm mixed-role isolation (Son = OWNER of Farm A & MEMBER of Farm 
       await setDoc(doc(db, `users/${SON}/memberships/${FARM_B}`), membershipDoc(FARM_B, 'MEMBER'));
       await setDoc(doc(db, farmPath(FARM_B, 'groups', GB1)), groupDoc(FARM_B, GB1));
       await setDoc(doc(db, farmPath(FARM_B, 'workers', WB1)), workerDoc(FARM_B, WB1, 50000, GB1));
-      await setDoc(doc(db, farmPath(FARM_B, 'settlements', SETTLE_B)), settlementDoc(FARM_B, WB1, 'PAID', UNCLE));
+      await setDoc(doc(db, farmPath(FARM_B, 'settlements', SETTLE_B)),
+        settlementDoc(FARM_B, 'PAID', UNCLE, { id: SETTLE_B, workerId: WB1 }));
       await setDoc(doc(db, farmPath(FARM_B, 'workerLocks', WB1)), {
         farmId: FARM_B, workerId: WB1, lockedDates: { [LOCKED_DATE]: SETTLE_B }, updatedAtEpochMs: 1000,
       });
@@ -864,12 +876,19 @@ describe('Two-farm mixed-role isolation (Son = OWNER of Farm A & MEMBER of Farm 
     await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'groups', GROUP)), { name: 'Hijacked' }));
   });
 
-  it('Son CANNOT void a paid settlement, unlock workerLocks, or remove members on Farm B', async () => {
-    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'settlements', SETTLE_B)), { status: 'VOIDED' }));
-    await assertFails(updateDoc(doc(son(), farmPath(FARM_B, 'workerLocks', WB1)), {
-      lockedDates: {}, updatedAtEpochMs: 2000,
+  it('Son CAN un-mark paid (void settlement + unlock workerLocks) as a MEMBER of Farm B, but CANNOT remove members', async () => {
+    await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_B, 'settlements', SETTLE_B)), { status: 'VOIDED' }));
+    await assertSucceeds(updateDoc(doc(son(), farmPath(FARM_B, 'workerLocks', WB1)), {
+      [`lockedDates.${LOCKED_DATE}`]: deleteField(), updatedAtEpochMs: 2000,
     }));
     await assertFails(deleteDoc(doc(son(), farmPath(FARM_B, 'members', UNCLE))));
+  });
+
+  it('Uncle (non-member of Farm A) CANNOT void Farm A settlements or unlock Farm A workerLocks', async () => {
+    await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'settlements', SETTLEMENT_ID)), { status: 'VOIDED' }));
+    await assertFails(updateDoc(doc(uncle(), farmPath(FARM_A, 'workerLocks', W1)), {
+      [`lockedDates.${LOCKED_DATE}`]: deleteField(), updatedAtEpochMs: 2000,
+    }));
   });
 
   it('Son CAN still perform normal Member actions on Farm B (mark attendance, add money, add worker with starting wage)', async () => {

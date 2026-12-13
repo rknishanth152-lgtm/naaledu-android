@@ -13,7 +13,8 @@ class SettlementBlockedByConflictException :
 
 /**
  * Settlement lifecycle on the deterministic doc `{weekStart}_{weekEnd}_{workerId}`:
- * NEW -> PAID -> (Owner) VOIDED -> PAID. A second PAID attempt is refused ("Already paid by Appa").
+ * NEW -> PAID -> VOIDED -> PAID. A second PAID attempt is refused ("Already paid by Appa").
+ * Any farm member who can mark a worker paid may also un-mark/void that payment if tapped by mistake.
  */
 object SettlementStateMachine {
 
@@ -24,8 +25,7 @@ object SettlementStateMachine {
         return snapshot
     }
 
-    fun unmarkPaid(existing: Settlement, role: MemberRole): Settlement {
-        RolePolicy.requireAllowed(role, OwnerOnlyAction.UNMARK_PAID)
+    fun unmarkPaid(existing: Settlement, @Suppress("UNUSED_PARAMETER") role: MemberRole): Settlement {
         check(existing.status == SettlementStatus.PAID) { "Only a PAID settlement can be un-marked" }
         return existing.copy(status = SettlementStatus.VOIDED)
     }

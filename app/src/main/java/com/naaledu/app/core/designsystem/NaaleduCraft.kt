@@ -28,6 +28,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.naaledu.app.R
 
 /** Shared radii so every tactile surface reads as one family. */
@@ -253,28 +256,39 @@ fun <T> SegmentedToggle(
                     animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
                     label = "segment_tint",
                 )
+                val baseLabelStyle = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .defaultMinSize(minHeight = 52.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(NaaleduShape.Segment)
                         .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option.value) }
-                        .padding(horizontal = if (option.icon != null) 10.dp else 6.dp, vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     if (option.icon != null) {
-                        Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                     }
-                    Text(
+                    BasicText(
                         text = option.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = tint,
-                        textAlign = TextAlign.Center,
+                        style = baseLabelStyle,
+                        color = { tint },
+                        softWrap = false,
                         maxLines = labelMaxLines,
                         overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 11.sp,
+                            maxFontSize = 14.sp,
+                            stepSize = 0.5.sp,
+                        ),
                     )
                 }
             }

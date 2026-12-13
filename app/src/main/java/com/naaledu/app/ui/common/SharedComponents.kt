@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -53,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.naaledu.app.R
@@ -72,6 +76,16 @@ import java.time.LocalDate
 fun rememberWorkerGridColumns(): Int {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     return if (screenWidthDp >= 480) 4 else 3
+}
+
+/**
+ * Guarantees scrollable lists never sit hidden behind Android's 3-button or gesture navigation bar,
+ * even on screens without a Scaffold bottomBar.
+ */
+@Composable
+fun safeBottomPadding(innerPadding: PaddingValues, extra: Dp = 24.dp): Dp {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return maxOf(innerPadding.calculateBottomPadding(), navBarBottom) + extra
 }
 
 /** High-contrast paper ledger top bar with 48dp+ back button and edge-to-edge status bar inset. */

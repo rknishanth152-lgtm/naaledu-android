@@ -67,6 +67,7 @@ import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.ui.common.NaaleduTopBar
+import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
 private val WORKER_COL_WIDTH = 92.dp
@@ -162,10 +163,10 @@ fun WeekRegisterScreen(
                 .fillMaxSize()
                 .consumeWindowInsets(innerPadding),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
+                start = 16.dp,
+                end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 24.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

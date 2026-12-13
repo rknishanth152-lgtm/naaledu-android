@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -43,6 +44,7 @@ import com.naaledu.app.core.designsystem.LocalReducedMotion
 import com.naaledu.app.core.designsystem.NaaleduMotion
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.i18n.AppLanguage
+import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.core.i18n.NaaleduLocaleProvider
 import com.naaledu.app.data.FarmSessionState
 import com.naaledu.app.data.WorkerPhotoRepositoryImpl
@@ -883,8 +885,8 @@ class NaaleduA11yUiTest {
         assertAllClickablesMeetTouchTarget("Worker Profile (Money & Pay)")
 
         compose.onNode(hasScrollToIndexAction())
-            .performScrollToNode(hasText(str(R.string.profile_tab_wage_history)))
-        compose.onNodeWithText(str(R.string.profile_tab_wage_history)).performClick()
+            .performScrollToNode(hasText(str(R.string.profile_tab_wage_history)) and isSelectable())
+        compose.onNode(hasText(str(R.string.profile_tab_wage_history)) and isSelectable()).performClick()
         compose.waitForIdle()
         assertAllClickablesMeetTouchTarget("Worker Profile (Wage History)")
     }
@@ -1081,5 +1083,155 @@ class NaaleduA11yUiTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
         assertAllClickablesMeetTouchTarget("Group Detail (Family Member)")
+    }
+
+    @Test
+    fun weeklyPay_expandedPaidCardForFamilyMember_showsUnmarkPaidAndPaidLabel_withZeroMidWordBreaks() {
+        val paidWorker = workers.first()
+        val oneDayAtt = listOf(
+            Attendance(Fixtures.FARM, paidWorker.id, Fixtures.FRI, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L))),
+        )
+        val paidSettlement = Settlement(
+            farmId = Fixtures.FARM,
+            workerId = paidWorker.id,
+            weekStart = Fixtures.SUN,
+            weekEnd = Fixtures.SAT,
+            wagesPaise = paidWorker.dailyWagePaise,
+            extrasPaise = 0L,
+            cutsPaise = 0L,
+            advancesPaise = 0L,
+            carriedInPaise = 0L,
+            adjustmentPaise = 0L,
+            paidAmountPaise = paidWorker.dailyWagePaise,
+            carriedOutPaise = 0L,
+            status = SettlementStatus.PAID,
+            paidByUid = Fixtures.AMMA,
+            paidAtEpochMs = 5_000L,
+        )
+        val fakeSession = session(attendance = oneDayAtt)
+        fakeSession.state.value = fakeSession.state.value.copy(
+            authUser = AuthUser(Fixtures.AMMA, "Amma", "amma@example.com"),
+            memberships = listOf(FarmMembership(Fixtures.FARM, "Our Farm", MemberRole.MEMBER, 1_000L)),
+            settlementsWindow = listOf(paidSettlement),
+        )
+        val vm = WeeklyPayViewModel(fakeSession, FakeFarmRepository(), FakeAttendanceRepository(), FakeMoneyAndSettlementRepository())
+
+        setTamilContent {
+            WeeklyPayScreen(
+                initialWeekStartIso = null,
+                language = AppLanguage.TAMIL,
+                onBackHome = {},
+                onOpenMoneyForWorker = {},
+                onOpenConflictCheck = {},
+                viewModel = vm,
+            )
+        }
+        compose.waitForIdle()
+
+        // Singular 1 day plural renders cleanly ("1 நாள்"), Paid amount label renders ("கொடுத்தது")
+        val oneDayLabel = localizedContext.resources.getQuantityString(R.plurals.pay_days_worked_plural, 1, "1")
+        compose.onNodeWithText(oneDayLabel).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.pay_paid_amount_label)).assertIsDisplayed()
+
+        // Expand the paid worker card -> Family Member sees Un-mark paid button (>= 48dp)
+        compose.onNodeWithText(paidWorker.name).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(str(R.string.pay_unmark_paid)))
+        compose.onNodeWithText(str(R.string.pay_unmark_paid))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        assertAllClickablesMeetTouchTarget("Weekly Pay (Expanded Paid Card — Member)")
+    }
+
+    @Test
+    fun workerProfile_segmentedTogglesAndEnglishPlurals_renderSingleLineWithZeroMidWordBreaks() {
+        val baseContext = androidx.test.core.app.ApplicationProvider.getApplicationContext<Context>()
+        val enConfig = android.content.res.Configuration(baseContext.resources.configuration).apply {
+            setLocale(java.util.Locale.ENGLISH)
+        }
+        val enResources = baseContext.createConfigurationContext(enConfig).resources
+        assertEquals("1 day", enResources.getQuantityString(R.plurals.pay_days_worked_plural, DayCountFormatter.pluralQuantity(2), "1"))
+        assertEquals("½ day", enResources.getQuantityString(R.plurals.pay_days_worked_plural, DayCountFormatter.pluralQuantity(1), "½"))
+        assertEquals("2 days", enResources.getQuantityString(R.plurals.pay_days_worked_plural, DayCountFormatter.pluralQuantity(4), "2"))
+        assertEquals("1½ days", enResources.getQuantityString(R.plurals.pay_days_worked_plural, DayCountFormatter.pluralQuantity(3), "1½"))
+        assertEquals("0 days", enResources.getQuantityString(R.plurals.pay_days_worked_plural, DayCountFormatter.pluralQuantity(0), "0"))
+        assertEquals("1 worker", enResources.getQuantityString(R.plurals.group_workers_count_plural, 1, 1))
+        assertEquals("3 workers", enResources.getQuantityString(R.plurals.group_workers_count_plural, 3, 3))
+
+        val worker = workers.first()
+        val group = Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.TEAL, active = true)
+        val att = listOf(
+            Attendance(Fixtures.FARM, worker.id, today, mapOf(Fixtures.SON to MemberMark(AttendanceMark.PRESENT, 1_000L))),
+        )
+        val summary = SummaryCalculator(emptyList()).calculateWorkerSummary(
+            worker = worker,
+            group = group,
+            workerAttendance = att,
+            workerMoneyEntries = emptyList(),
+            workerSettlements = emptyList(),
+            period = SummaryPeriod.ALL_TIME,
+            today = today,
+            settleDay = DayOfWeek.SATURDAY,
+        )
+
+        setTamilContent {
+            WorkerProfileContent(
+                uiState = WorkerProfileUiState(
+                    activeFarmId = Fixtures.FARM,
+                    period = SummaryPeriod.ALL_TIME,
+                    selectedTab = WorkerProfileTab.ATTENDANCE,
+                    summary = summary,
+                    isOwner = false,
+                    today = today,
+                    weekStart = Fixtures.SUN,
+                ),
+                language = AppLanguage.TAMIL,
+                onBack = {},
+                onSelectPeriod = {},
+                onSelectTab = {},
+                onGiveMoney = {},
+                onTakePhoto = {},
+                onPickGallery = {},
+                onUpdateWorker = { _, _, _, _, _ -> },
+                onSetDailyWage = { _, _ -> },
+                onToggleStatus = {},
+                onDeleteMoneyEntry = {},
+                onDismissMessage = {},
+            )
+        }
+        compose.waitForIdle()
+
+        // Verify all 3 period tabs render on exactly 1 line (zero mid-word breaks)
+        listOf(
+            str(R.string.summary_period_week),
+            str(R.string.summary_period_month),
+            str(R.string.summary_period_all),
+        ).forEach { label ->
+            val matcher = hasText(label) and isSelectable()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
+            val node = compose.onNode(matcher).assertIsDisplayed().fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            if (results.isNotEmpty()) {
+                assertEquals("Segmented label '$label' must fit on 1 line", 1, results.first().lineCount)
+            }
+        }
+
+        // Verify all 3 detail tabs render on exactly 1 line (zero mid-word breaks)
+        listOf(
+            str(R.string.profile_tab_attendance),
+            str(R.string.profile_tab_money_pay),
+            str(R.string.profile_tab_wage_history),
+        ).forEach { label ->
+            val matcher = hasText(label) and isSelectable()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
+            val node = compose.onNode(matcher).assertIsDisplayed().fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            if (results.isNotEmpty()) {
+                assertEquals("Detail tab label '$label' must fit on 1 line", 1, results.first().lineCount)
+            }
+        }
     }
 }

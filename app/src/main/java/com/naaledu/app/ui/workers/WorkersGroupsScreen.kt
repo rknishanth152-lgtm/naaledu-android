@@ -30,12 +30,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -127,6 +129,7 @@ import com.naaledu.app.ui.common.LanguagePill
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.RupeeWageField
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
+import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
 private enum class WorkersSubView { MAIN, WIZARD, WORKER_DETAIL, GROUP_DETAIL }
@@ -856,7 +859,7 @@ private fun WorkersTabContent(
     LazyVerticalGrid(
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1025,7 +1028,7 @@ private fun GroupsTabContent(
     val reduceMotion = LocalReducedMotion.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (uiState.groups.isEmpty()) {
@@ -1105,7 +1108,11 @@ private fun GroupsTabContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = stringResource(R.string.group_workers_count, item.workerCount),
+                                text = pluralStringResource(
+                                    R.plurals.group_workers_count_plural,
+                                    item.workerCount,
+                                    item.workerCount,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NaaleduColors.InkMuted,
                             )
@@ -1131,7 +1138,7 @@ private fun FamilyPhonesTabContent(
     val reduceMotion = LocalReducedMotion.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(
@@ -1549,7 +1556,11 @@ private fun AddWorkerWizardView(
                                         color = NaaleduColors.InkPrimary,
                                     )
                                     Text(
-                                        text = stringResource(R.string.group_workers_count, groupItem.workerCount),
+                                        text = pluralStringResource(
+                                            R.plurals.group_workers_count_plural,
+                                            groupItem.workerCount,
+                                            groupItem.workerCount,
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = NaaleduColors.InkMuted,
                                     )
@@ -1681,7 +1692,7 @@ private fun WorkerDetailView(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 14.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 28.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -1737,21 +1748,25 @@ private fun WorkerDetailView(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(
                                 onClick = { showPhotoDialog = true },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .defaultMinSize(minHeight = MinTouchTarget),
                             ) {
-                                Text(stringResource(R.string.worker_photo_update), maxLines = 1)
+                                Text(stringResource(R.string.worker_photo_short), maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { showEditDialog = true },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .defaultMinSize(minHeight = MinTouchTarget),
                             ) {
                                 Text(stringResource(R.string.common_edit), maxLines = 1)
@@ -1848,8 +1863,9 @@ private fun WorkerDetailView(
                                 color = NaaleduColors.InkSecondary,
                             )
                             Text(
-                                text = stringResource(
-                                    R.string.pay_days_worked,
+                                text = pluralStringResource(
+                                    R.plurals.pay_days_worked_plural,
+                                    DayCountFormatter.pluralQuantity(detail.thisWeekBreakdown.halfDayUnits),
                                     DayCountFormatter.fraction(detail.thisWeekBreakdown.halfDayUnits),
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
@@ -2280,7 +2296,11 @@ private fun GroupEditorDialog(
                 }
                 if (existing != null) {
                     Text(
-                        text = stringResource(R.string.group_workers_count, existing.workerCount),
+                        text = pluralStringResource(
+                            R.plurals.group_workers_count_plural,
+                            existing.workerCount,
+                            existing.workerCount,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NaaleduColors.InkMuted,
                     )

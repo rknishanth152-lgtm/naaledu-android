@@ -68,6 +68,7 @@ import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.ui.common.GroupColorDot
 import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
+import com.naaledu.app.ui.common.safeBottomPadding
 
 /**
  * Group Detail view opened when tapping any group in Workers & Groups -> Groups tab.
@@ -154,7 +155,11 @@ private fun GroupDetailMainContent(
         topBar = {
             NaaleduTopBar(
                 title = detail.group.name,
-                subtitle = stringResource(R.string.group_workers_count, detail.workerCount),
+                subtitle = pluralStringResource(
+                    R.plurals.group_workers_count_plural,
+                    detail.workerCount,
+                    detail.workerCount,
+                ),
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.common_back),
             )
@@ -188,7 +193,7 @@ private fun GroupDetailMainContent(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 14.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 24.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -238,7 +243,11 @@ private fun GroupDetailMainContent(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = stringResource(R.string.group_workers_count, detail.workerCount),
+                                    text = pluralStringResource(
+                                        R.plurals.group_workers_count_plural,
+                                        detail.workerCount,
+                                        detail.workerCount,
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NaaleduColors.InkSecondary,
                                 )
@@ -448,7 +457,7 @@ private fun AddWorkersToGroupView(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 14.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 24.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

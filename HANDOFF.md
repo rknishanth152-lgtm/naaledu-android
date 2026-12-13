@@ -206,6 +206,26 @@ The optional `mobile-mcp`, `android-development` and `security-audit-skills` ski
   - `./gradlew clean assembleRelease`: **BUILD SUCCESSFUL** — signed R8-shrunk `app/build/outputs/apk/release/app-release.apk` (**6.44 MB**, `6,752,532` bytes, SHA-256 `06E1D588FE883F2B1ACD7928FF25E7D5D1D0903C059868D4CFF8F89F1718819F`, `apksigner verify` V2 valid), exported to `C:\Users\RK NISHANTH\OneDrive\Desktop\Naaledu-Final-Release.apk`.
   - ADB check: no device attached (`192.168.31.221:41373` refused connection — Wireless Debugging off).
 
+## 6g. Un-mark Paid for Members, Worker Profile Redesign & App-Wide Alignment (2026-12-13)
+- **Data Preservation:** Kept identical `applicationId` (`com.naaledu.app`), identical Firebase-registered `signingConfig` (SHA-1 `a6d0faf70ec73420608c4139009d7e1f923384bc`), and 100% backward-compatible Firestore mappers. Zero live farm records were touched during testing.
+- **Un-mark Paid (`பணம் கொடுத்ததை நீக்கு`) & Weekly Pay Polish:**
+  - Enabled **both Farm Owner and Family Members** (`isFarmMember(farmId)`) to un-mark/void a mistaken paid settlement and unlock `workerLocks` across `RolePolicy.kt`, `SettlementRules.kt`, `WeeklyPayViewModel.kt`, `WeeklyPayScreen.kt`, and `firebase/firestore.rules` (members still cannot silently re-point a locked date to another settlement ID, and cross-farm non-members stay denied).
+  - Expanded paid worker cards now show `Un-mark paid` with `NaaleduIcons.Undo` and a clear unlock confirmation dialog; settled card amount labels read `Paid` (`கொடுத்தது`) instead of `To pay`; `Paid · by [Name]` sits cleanly on its own full-width single-line badge without awkward mid-name wrapping; side-by-side action buttons use `IntrinsicSize.Min` + `fillMaxHeight()`.
+- **Worker Profile Redesign & Scorecard Typography Unification:**
+  - Removed the redundant card-body `Edit` button (top-right Edit pencil in `NaaleduTopBar` handles full editing) and replaced the 5 stacked buttons in `WorkerProfileHeaderCard` with a compact hierarchy: equal-height primary row (`Give / Cut money` + `Change daily wage` with unified `NaaleduShape.Key` and typography), equal-height single-line secondary row (`Photo` + `Not coming` / `Coming again`), and a quiet `Delete worker` danger footer.
+  - Unified `MoneyBreakdownStrip` across Worker Profile and Farm Summary onto `CardSurface` + `BorderHairline` with identical label weight and identical `19sp` Bold tabular numerals across all 4 cells (`Wages`, `Extra`, `Cut`, `Advance`) — no faded/regular `₹0` weight mismatch.
+- **Segmented Toggles, Singular/Plural Grammar & Edge-to-Edge Nav-Bar Padding:**
+  - Upgraded `SegmentedToggle` (`NaaleduCraft.kt`) to draw-phase-tinted `BasicText` with `TextAutoSize.StepBased(11.sp..14.sp)` + `softWrap = false` + compact `6.dp` padding, paired with crisp tab labels (`Week | Month | All`, `Attendance | Money | Wages` / `வாரம் | மாதம் | மொத்தம்`, `வருகை | பணம் | கூலி`) — verified `lineCount == 1` at `360dp / 1.3x` Tamil.
+  - Added `DayCountFormatter.pluralQuantity()` + `<plurals>` (`pay_days_worked_plural`, `summary_days_short_plural`, `group_workers_count_plural`, `summary_conflicts_badge_plural`) fixing all `"1 days"` / `"1 workers"` bugs (`1 day`, `½ day`, `1½ days`, `2 days`, `1 worker`).
+  - Added `safeBottomPadding(innerPadding)` in `SharedComponents.kt` and applied it across Weekly Pay, Worker Profile, Farm Summary, Daily Attendance, Give / Cut Money, Week Register, Workers & Groups, Group Detail, and Home (plus unified `16.dp` horizontal gutters).
+- **Verification Gates & Live Deploy (all green):**
+  - `./gradlew testDebugUnitTest`: **99 tests, 0 failures, 0 errors, 0 skipped** (adds `DayCountFormatter.pluralQuantity`, Family Member un-mark paid ViewModel test, Weekly Pay expanded paid card Family Member a11y test, and single-line `SegmentedToggle` + English plurals a11y test).
+  - `./gradlew lintDebug`: **0 errors, 0 `MissingTranslation`**, **389/389** matched EN/தமிழ் keys, **0** `"village"`/`"கிராமம்"`, **0** hardcoded hex colors outside `NaaleduColors.kt`.
+  - `firebase emulators:exec --only firestore "npm --prefix firebase/rules-tests test"`: **137 passing**.
+  - Live Firestore rules deploy (`firebase deploy --only firestore:rules --project naaledu-f7cd3 --non-interactive`): **Deploy complete!**
+  - `./gradlew clean assembleRelease`: **BUILD SUCCESSFUL** — signed R8-shrunk `app/build/outputs/apk/release/app-release.apk` (**6.46 MB**, `6,769,936` bytes, SHA-256 `A80B6E49C8DEC491629A992F4B6A5BBD2FD33DE9CCE3F48F5332D3DCC5C73EC5`, `apksigner verify` V2 valid), exported to `C:\Users\RK NISHANTH\OneDrive\Desktop\Naaledu-Final-Release.apk`.
+  - ADB check: no device attached (`192.168.31.221:41373` refused connection — Wireless Debugging off).
+
 ## 7. Build, Test & Install (Windows PowerShell)
 ```powershell
 $env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/dev/naaledu-android/.gradle/udtmp"

@@ -116,6 +116,7 @@ import com.naaledu.app.domain.model.MoneyType
 import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.rememberWorkerGridColumns
+import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -196,9 +197,12 @@ fun MoneyScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
-                    .padding(16.dp),
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = innerPadding.calculateTopPadding() + 14.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -216,6 +220,9 @@ fun MoneyScreen(
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns),
+                        contentPadding = PaddingValues(
+                            bottom = safeBottomPadding(innerPadding, extra = 24.dp),
+                        ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),
@@ -274,7 +281,7 @@ fun MoneyScreen(
                     .consumeWindowInsets(innerPadding)
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Selected worker header strip with visible "Change" button

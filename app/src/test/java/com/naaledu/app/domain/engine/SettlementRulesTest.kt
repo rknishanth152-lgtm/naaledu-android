@@ -121,9 +121,10 @@ class SettlementRulesTest {
     }
 
     @Test
-    fun `TC-10 members cannot un-mark paid or do any owner-only action`() {
+    fun `TC-10 members can un-mark paid while owner-only admin actions stay restricted`() {
         val paid = paidMurugan()
-        assertThrows(OwnerOnlyException::class.java) { SettlementStateMachine.unmarkPaid(paid, MemberRole.MEMBER) }
+        val voidedByMember = SettlementStateMachine.unmarkPaid(paid, MemberRole.MEMBER)
+        assertEquals(SettlementStatus.VOIDED, voidedByMember.status)
         OwnerOnlyAction.entries.forEach { action ->
             assertTrue(RolePolicy.isAllowed(MemberRole.OWNER, action))
             assertFalse(RolePolicy.isAllowed(MemberRole.MEMBER, action))

@@ -12,11 +12,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +94,7 @@ import com.naaledu.app.ui.common.EffectiveDateChoiceRow
 import com.naaledu.app.ui.common.GroupColorDot
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.RupeeWageField
+import com.naaledu.app.ui.common.safeBottomPadding
 import com.naaledu.app.ui.workers.GroupListItem
 import java.io.File
 import java.time.LocalDate
@@ -266,7 +270,7 @@ internal fun WorkerProfileContent(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 32.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 28.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -310,10 +314,6 @@ internal fun WorkerProfileContent(
                         haptics.segmentTick()
                         showPhotoDialog = true
                     },
-                    onEdit = {
-                        haptics.segmentTick()
-                        showEditDialog = true
-                    },
                     onGiveMoney = {
                         haptics.segmentTick()
                         onGiveMoney()
@@ -342,7 +342,7 @@ internal fun WorkerProfileContent(
                             haptics.segmentTick()
                             onSelectPeriod(period)
                         },
-                        labelMaxLines = 2,
+                        labelMaxLines = 1,
                     )
                     if (uiState.isLoadingHistory) {
                         LinearProgressIndicator(
@@ -379,7 +379,7 @@ internal fun WorkerProfileContent(
                         haptics.segmentTick()
                         onSelectTab(tab)
                     },
-                    labelMaxLines = 2,
+                    labelMaxLines = 1,
                 )
             }
 
@@ -555,7 +555,6 @@ private fun WorkerProfileHeaderCard(
     language: AppLanguage,
     reduceMotion: Boolean,
     onChangePhoto: () -> Unit,
-    onEdit: () -> Unit,
     onGiveMoney: () -> Unit,
     onChangeWage: () -> Unit,
     onToggleStatus: () -> Unit,
@@ -685,87 +684,128 @@ private fun WorkerProfileHeaderCard(
                 }
             }
 
-            // Visible actions (no hidden gestures)
+            // Unified, compact action hierarchy (top-right Edit pencil handles name/gender/group/wage editing)
             if (!isDeleted) {
-                Button(
-                    onClick = onGiveMoney,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
-                    shape = NaaleduShape.Key,
-                    colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.HalfFill),
-                ) {
-                    Icon(NaaleduIcons.Cash, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.pay_add_money), style = MaterialTheme.typography.labelLarge)
-                }
-
-                OutlinedButton(
-                    onClick = onChangeWage,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = MinTouchTarget),
-                    shape = NaaleduShape.Key,
-                    border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.AdvanceInk),
-                ) {
-                    Icon(NaaleduIcons.Rupee, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.worker_wage_change), style = MaterialTheme.typography.labelLarge)
-                }
-
+                // Primary action row: Give / Cut money + Change daily wage (equal height, unified shape & type)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onGiveMoney,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .defaultMinSize(minHeight = MinTouchTarget),
+                        shape = NaaleduShape.Key,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NaaleduColors.HalfFill,
+                            contentColor = NaaleduColors.CardSurface,
+                        ),
+                    ) {
+                        Icon(NaaleduIcons.Cash, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.pay_add_money),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onChangeWage,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .defaultMinSize(minHeight = MinTouchTarget),
+                        shape = NaaleduShape.Key,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        border = BorderStroke(1.5.dp, NaaleduColors.AdvanceInk),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = NaaleduColors.AdvanceSurface,
+                            contentColor = NaaleduColors.AdvanceInk,
+                        ),
+                    ) {
+                        Icon(NaaleduIcons.Rupee, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.worker_wage_change),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                // Secondary compact row: Photo + Not coming / Coming again (identical heights, single-line labels)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
                         onClick = onChangePhoto,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .defaultMinSize(minHeight = MinTouchTarget),
                         shape = NaaleduShape.Key,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NaaleduColors.InkPrimary),
                     ) {
+                        Icon(NaaleduIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.worker_photo_update),
-                            maxLines = 2,
-                            textAlign = TextAlign.Center,
+                            text = stringResource(R.string.worker_photo_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
                     OutlinedButton(
-                        onClick = onEdit,
+                        onClick = onToggleStatus,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .defaultMinSize(minHeight = MinTouchTarget),
                         shape = NaaleduShape.Key,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isActive) NaaleduColors.BorderHairline else NaaleduColors.PresentInk,
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (isActive) NaaleduColors.InkSecondary else NaaleduColors.PresentInk,
+                        ),
                     ) {
                         Text(
-                            text = stringResource(R.string.common_edit),
+                            text = stringResource(
+                                if (isActive) R.string.worker_stop_short else R.string.worker_reactivate_short,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onToggleStatus,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = MinTouchTarget),
-                    shape = NaaleduShape.Key,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isActive) NaaleduColors.CutInk else NaaleduColors.PresentInk,
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isActive) NaaleduColors.CutInk else NaaleduColors.PresentInk,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (isActive) R.string.worker_stop else R.string.worker_reactivate,
-                        ),
-                    )
-                }
-
+                // Quiet danger footer so destructive deletion does not dominate the screen
+                LedgerRule()
                 TextButton(
                     onClick = onDeleteWorker,
                     modifier = Modifier
@@ -777,7 +817,9 @@ private fun WorkerProfileHeaderCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.worker_delete),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                     )
                 }
             }
@@ -830,8 +872,9 @@ private fun WorkerScorecardCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = stringResource(
-                        R.string.summary_days_short,
+                    text = pluralStringResource(
+                        R.plurals.summary_days_short_plural,
+                        DayCountFormatter.pluralQuantity(summary.totalEquivalentHalfUnits),
                         DayCountFormatter.fraction(summary.totalEquivalentHalfUnits),
                     ),
                     style = NaaleduTheme.type.count,
@@ -842,7 +885,11 @@ private fun WorkerScorecardCard(
             if (summary.conflictDaysCount > 0) {
                 StateBadge(
                     state = SemanticState.CONFLICT,
-                    text = stringResource(R.string.summary_conflicts_badge, summary.conflictDaysCount),
+                    text = pluralStringResource(
+                        R.plurals.summary_conflicts_badge_plural,
+                        summary.conflictDaysCount,
+                        summary.conflictDaysCount,
+                    ),
                 )
             }
 
@@ -857,7 +904,11 @@ private fun WorkerScorecardCard(
             ScorecardFigureRow(
                 label = stringResource(R.string.profile_total_paid),
                 amount = RupeeFormatter.format(summary.totalSettledPaidPaise),
-                amountColor = NaaleduColors.PresentInk,
+                amountColor = if (summary.totalSettledPaidPaise > 0L) {
+                    NaaleduColors.PresentInk
+                } else {
+                    NaaleduColors.InkSecondary
+                },
             )
             LedgerRule()
             ScorecardFigureRow(
@@ -866,7 +917,7 @@ private fun WorkerScorecardCard(
                 amountColor = if (summary.pendingUnpaidPaise > 0L) {
                     NaaleduColors.AdvanceInk
                 } else {
-                    NaaleduColors.InkMuted
+                    NaaleduColors.InkSecondary
                 },
             )
         }
@@ -920,11 +971,13 @@ private fun AttendanceTimelineTab(
                 ) {
                     SectionLabel(text = DateFormatter.monthYear(group.month, language))
                     Text(
-                        text = stringResource(
-                            R.string.summary_days_short,
+                        text = pluralStringResource(
+                            R.plurals.summary_days_short_plural,
+                            DayCountFormatter.pluralQuantity(group.totalHalfUnits),
                             DayCountFormatter.fraction(group.totalHalfUnits),
                         ),
                         style = NaaleduTheme.type.numericLabel,
+                        fontWeight = FontWeight.Bold,
                         color = NaaleduColors.InkSecondary,
                     )
                 }

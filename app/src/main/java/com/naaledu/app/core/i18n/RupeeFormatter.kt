@@ -91,4 +91,13 @@ object DayCountFormatter {
             else -> "$whole 1/2"
         }
     }
+
+    /**
+     * Quantity to pass to Android `<plurals>` for day counts:
+     * 1 (singular) for ½ day (1) or 1 full day (2); 2 (plural) for 0 or >= 1½ days.
+     */
+    fun pluralQuantity(halfDayUnits: Int): Int {
+        require(halfDayUnits >= 0) { "halfDayUnits must be non-negative" }
+        return if (halfDayUnits == 1 || halfDayUnits == 2) 1 else 2
+    }
 }

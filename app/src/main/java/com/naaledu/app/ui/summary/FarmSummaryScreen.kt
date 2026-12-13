@@ -33,12 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
@@ -67,6 +69,7 @@ import com.naaledu.app.domain.engine.WorkerCompleteSummary
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.ui.common.GroupColorDot
 import com.naaledu.app.ui.common.NaaleduTopBar
+import com.naaledu.app.ui.common.safeBottomPadding
 import java.io.File
 
 @Composable
@@ -129,7 +132,7 @@ internal fun FarmSummaryContent(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                bottom = safeBottomPadding(innerPadding, extra = 28.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -142,7 +145,7 @@ internal fun FarmSummaryContent(
                             haptics.segmentTick()
                             onSelectPeriod(period)
                         },
-                        labelMaxLines = 2,
+                        labelMaxLines = 1,
                     )
                     if (uiState.isLoadingHistory) {
                         LinearProgressIndicator(
@@ -378,7 +381,11 @@ private fun FarmSummaryHeroCard(
                     Spacer(Modifier.width(8.dp))
                     StateBadge(
                         state = SemanticState.CONFLICT,
-                        text = stringResource(R.string.summary_conflicts_badge, summary.totalConflictDays),
+                        text = pluralStringResource(
+                            R.plurals.summary_conflicts_badge_plural,
+                            summary.totalConflictDays,
+                            summary.totalConflictDays,
+                        ),
                     )
                 }
             }
@@ -396,8 +403,8 @@ internal fun MoneyBreakdownStrip(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = NaaleduColors.PaperSubtle,
-        shape = NaaleduShape.Tile,
+        color = NaaleduColors.CardSurface,
+        shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
         modifier = modifier
             .fillMaxWidth()
@@ -406,8 +413,8 @@ internal fun MoneyBreakdownStrip(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -422,7 +429,7 @@ internal fun MoneyBreakdownStrip(
                 MoneyStatCell(
                     label = stringResource(R.string.state_extra),
                     value = if (extraPaise > 0L) RupeeFormatter.formatSigned(extraPaise, isCredit = true) else RupeeFormatter.format(0L),
-                    valueColor = if (extraPaise > 0L) NaaleduColors.PresentInk else NaaleduColors.InkMuted,
+                    valueColor = if (extraPaise > 0L) NaaleduColors.PresentInk else NaaleduColors.InkSecondary,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -434,13 +441,13 @@ internal fun MoneyBreakdownStrip(
                 MoneyStatCell(
                     label = stringResource(R.string.state_cut),
                     value = if (cutPaise > 0L) RupeeFormatter.formatSigned(cutPaise, isCredit = false) else RupeeFormatter.format(0L),
-                    valueColor = if (cutPaise > 0L) NaaleduColors.CutInk else NaaleduColors.InkMuted,
+                    valueColor = if (cutPaise > 0L) NaaleduColors.CutInk else NaaleduColors.InkSecondary,
                     modifier = Modifier.weight(1f),
                 )
                 MoneyStatCell(
                     label = stringResource(R.string.state_advance),
                     value = if (advancePaise > 0L) RupeeFormatter.formatSigned(advancePaise, isCredit = false) else RupeeFormatter.format(0L),
-                    valueColor = if (advancePaise > 0L) NaaleduColors.AdvanceInk else NaaleduColors.InkMuted,
+                    valueColor = if (advancePaise > 0L) NaaleduColors.AdvanceInk else NaaleduColors.InkSecondary,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -457,21 +464,26 @@ private fun MoneyStatCell(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
             color = NaaleduColors.InkSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = value,
-            style = NaaleduTheme.type.numericLabel,
-            fontWeight = FontWeight.Bold,
+            style = NaaleduTheme.type.numericLabel.copy(
+                fontSize = 19.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.Bold,
+            ),
             color = valueColor,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -480,8 +492,9 @@ private fun MoneyStatCell(
 @Composable
 private fun GroupSummaryRow(groupSummary: GroupSummary) {
     val groupTitle = groupSummary.groupName ?: stringResource(R.string.group_ungrouped)
-    val daysText = stringResource(
-        R.string.summary_days_short,
+    val daysText = pluralStringResource(
+        R.plurals.summary_days_short_plural,
+        DayCountFormatter.pluralQuantity(groupSummary.totalEquivalentHalfUnits),
         DayCountFormatter.fraction(groupSummary.totalEquivalentHalfUnits),
     )
     Row(
@@ -546,8 +559,9 @@ private fun WorkerSummaryRow(
     val isInactive = summary.worker.status == WorkerStatus.NOT_COMING
     val accent = NaaleduColors.groupOrNeutral(summary.groupColor)
     val groupLabel = summary.groupName ?: stringResource(R.string.group_ungrouped)
-    val daysLabel = stringResource(
-        R.string.summary_days_short,
+    val daysLabel = pluralStringResource(
+        R.plurals.summary_days_short_plural,
+        DayCountFormatter.pluralQuantity(summary.totalEquivalentHalfUnits),
         DayCountFormatter.fraction(summary.totalEquivalentHalfUnits),
     )
 
