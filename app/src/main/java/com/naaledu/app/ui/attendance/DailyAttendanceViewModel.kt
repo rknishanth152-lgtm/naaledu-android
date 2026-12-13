@@ -46,7 +46,10 @@ data class AttendanceGroupSection(
     val groupName: String?,
     val groupColor: GroupColor?,
     val tiles: List<AttendanceWorkerTile>,
-)
+) {
+    val markedCount: Int get() = tiles.count { it.mark != AttendanceMark.ABSENT }
+    val totalCount: Int get() = tiles.size
+}
 
 data class AttendanceConflictItem(
     val attendance: Attendance,
@@ -205,7 +208,11 @@ class DailyAttendanceViewModel @Inject constructor(
         _uiState.update { it.copy(activeMode = mode) }
     }
 
-    fun tapWorker(workerId: String): TapWorkerOutcome {
+    fun tapWorker(workerId: String): TapWorkerOutcome =
+        toggleWorkerMark(workerId, _uiState.value.activeMode)
+
+    fun toggleWorkerMark(workerId: String, targetMark: AttendanceMark): TapWorkerOutcome {
+        require(targetMark == AttendanceMark.PRESENT || targetMark == AttendanceMark.HALF)
         val tile = _uiState.value.tiles.firstOrNull { it.worker.id == workerId }
             ?: return TapWorkerOutcome.CLEARED
         if (tile.isLocked) {
@@ -219,8 +226,7 @@ class DailyAttendanceViewModel @Inject constructor(
         }
         ensureDraftInitialized()
         val currentMark = draftMarks[workerId] ?: AttendanceMark.ABSENT
-        val mode = _uiState.value.activeMode
-        val newMark = if (currentMark == mode) AttendanceMark.ABSENT else mode
+        val newMark = if (currentMark == targetMark) AttendanceMark.ABSENT else targetMark
         draftMarks[workerId] = newMark
         hasUnsavedDraft = true
         rebuildState(sessionSource.state.value)

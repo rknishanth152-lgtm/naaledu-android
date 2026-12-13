@@ -349,6 +349,7 @@ fun GroupSectionHeader(
     groupColor: GroupColor?,
     modifier: Modifier = Modifier,
     count: Int? = null,
+    trailingBadge: String? = null,
 ) {
     val label = groupName ?: stringResource(R.string.group_ungrouped)
     Row(
@@ -370,7 +371,25 @@ fun GroupSectionHeader(
             color = if (groupName == null) NaaleduColors.InkSecondary else NaaleduColors.InkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        if (trailingBadge != null) {
+            Surface(
+                color = NaaleduColors.PaperSubtle,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
+            ) {
+                Text(
+                    text = trailingBadge,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = NaaleduColors.InkSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
     }
 }
 

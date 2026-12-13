@@ -110,6 +110,9 @@
     <string name="att_no_last_day">No working day in the last 14 days.</string>
     <string name="att_locked_confirm">%1$s is already paid for this week. Changing this day changes the pay by %2$s. Continue?</string>
     <string name="att_tile_cd">%1$s, %2$s</string>
+    <string name="att_mark_present_cd">Mark %1$s present</string>
+    <string name="att_mark_half_cd">Mark %1$s half day</string>
+    <string name="att_half_symbol">½</string>
 
     <!-- Give / Cut money -->
     <string name="money_title">Give / Cut money</string>
@@ -197,7 +200,7 @@
     <string name="reg_day_fr">Fr</string>
     <string name="reg_day_sa">Sa</string>
     <string name="reg_people_came">People came</string>
-    <string name="reg_legend">X Present · 1/2 Half day · – Absent</string>
+    <string name="reg_legend">X Present · ½ Half day · – Absent</string>
     <string name="reg_pay_link">These days go into %1$s\'s weekly pay</string>
 
     <!-- Workers & Groups -->
@@ -454,6 +457,58 @@
         <item quantity="other">%1$d conflicts</item>
     </plurals>
     <string name="worker_photo_short">Photo</string>
+
+    <!-- Weekly Register & Payment PDF Export -->
+    <string name="pdf_export_title">Weekly Register PDF</string>
+    <string name="pdf_export_subtitle">Notebook attendance &amp; payment sheet</string>
+    <string name="pdf_export_button">Export PDF</string>
+    <string name="pdf_export_loading">Creating PDF…</string>
+    <string name="pdf_export_cd">Export weekly register PDF</string>
+    <string name="pdf_export_error">Could not create the PDF. Please try again.</string>
+    <string name="pdf_share_chooser">Share weekly register PDF</string>
+    <string name="pdf_header_subtitle">Weekly Attendance &amp; Pay Register</string>
+    <string name="pdf_generated_on">Generated: %1$s</string>
+    <string name="pdf_cont_suffix">(cont.)</string>
+    <string name="pdf_card_workers_days">Workers &amp; Days</string>
+    <string name="pdf_card_wages">Total Wages Earned</string>
+    <string name="pdf_card_wages_sub">Calculated day-by-day</string>
+    <string name="pdf_card_adjustments">Adjustments</string>
+    <string name="pdf_card_net_pay">Total Net Pay</string>
+    <string name="pdf_card_paid_pending">Paid: %1$s  •  Pending: %2$s</string>
+    <string name="pdf_card_extra_cut">Extra +%1$s  •  Cut −%2$s</string>
+    <string name="pdf_card_adv">Advance −%1$s</string>
+    <string name="pdf_col_serial">#</string>
+    <string name="pdf_col_worker">Worker Name</string>
+    <string name="pdf_col_days">Days</string>
+    <string name="pdf_col_rate">Daily Rate</string>
+    <string name="pdf_col_wages">Wages</string>
+    <string name="pdf_col_adjustments">Extra / Cut / Adv</string>
+    <string name="pdf_col_net_pay">Net Pay</string>
+    <string name="pdf_col_status">Status</string>
+    <string name="pdf_status_paid">Paid</string>
+    <string name="pdf_status_pending">Pending</string>
+    <string name="pdf_status_conflict">Conflict</string>
+    <string name="pdf_group_subtotal">%1$s Subtotal</string>
+    <string name="pdf_grand_total">Grand Total</string>
+    <string name="pdf_money_log_title">Money Adjustments Log (Extra / Cut / Advance)</string>
+    <string name="pdf_money_col_date">Date</string>
+    <string name="pdf_money_col_worker">Worker</string>
+    <string name="pdf_money_col_type">Type</string>
+    <string name="pdf_money_col_amount">Amount</string>
+    <string name="pdf_money_col_note">Reason / Note</string>
+    <string name="pdf_audit_title">Settlement &amp; Audit Notes</string>
+    <string name="pdf_audit_paid_prefix">Paid workers: </string>
+    <string name="pdf_audit_paid_item">%1$s (by %2$s)</string>
+    <string name="pdf_wage_change_footnote">*Daily wage changed mid-week — calculated day-by-day.</string>
+    <string name="pdf_conflict_warning_title">Unresolved Attendance Conflicts</string>
+    <string name="pdf_conflict_warning_body">Resolve these warnings in the app before finalising weekly pay: %1$s</string>
+    <string name="pdf_signoff_checked">Checked by</string>
+    <string name="pdf_signoff_date">Date</string>
+    <string name="pdf_footer_brand">Naaledu (நாளேடு)</string>
+    <string name="pdf_footer_page">Page %1$d of %2$d</string>
+    <string name="pdf_legend_line">X Present  •  ½ Half day  •  – Absent  •  ! Conflict</string>
+    <string name="pdf_carried_in_tag">Prev −%1$s</string>
+    <string name="pdf_adj_tag">Adj %1$s</string>
     <string name="worker_stop_short">Not coming</string>
     <string name="worker_reactivate_short">Coming again</string>
 </resources>

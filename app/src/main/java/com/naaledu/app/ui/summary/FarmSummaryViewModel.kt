@@ -8,9 +8,11 @@ import com.naaledu.app.data.FarmSessionState
 import com.naaledu.app.domain.engine.FarmSummary
 import com.naaledu.app.domain.engine.SummaryCalculator
 import com.naaledu.app.domain.engine.SummaryPeriod
+import com.naaledu.app.domain.engine.WeekPeriodCalculator
 import com.naaledu.app.domain.model.Attendance
 import com.naaledu.app.domain.model.MoneyEntry
 import com.naaledu.app.domain.model.Settlement
+import com.naaledu.app.domain.model.WeekPeriod
 import com.naaledu.app.domain.repository.AttendanceRepository
 import com.naaledu.app.domain.repository.MoneyAndSettlementRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -31,6 +34,8 @@ data class FarmSummaryUiState(
     val farmName: String = "",
     val period: SummaryPeriod = SummaryPeriod.THIS_WEEK,
     val today: LocalDate = LocalDate.now(),
+    val settleDay: DayOfWeek = DayOfWeek.SATURDAY,
+    val currentWeek: WeekPeriod = WeekPeriodCalculator.defaultPeriodContaining(today, settleDay),
     val isLoadingHistory: Boolean = false,
     val summary: FarmSummary = FarmSummary(
         period = SummaryPeriod.THIS_WEEK,
@@ -151,6 +156,8 @@ class FarmSummaryViewModel @Inject constructor(
                 activeFarmId = session.activeFarmId,
                 farmName = farmName,
                 today = session.today,
+                settleDay = session.settleDay,
+                currentWeek = session.currentWeek,
                 summary = summary,
                 photoFiles = session.photoFiles,
             )

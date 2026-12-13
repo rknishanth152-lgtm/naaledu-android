@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -43,12 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -66,24 +69,28 @@ import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.core.i18n.DayCountFormatter
+import com.naaledu.app.domain.model.WeekPeriod
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
-private val WORKER_COL_WIDTH = 92.dp
-private val MIN_DAY_COL_WIDTH = 32.dp
-private val DAYS_TOTAL_COL_WIDTH = 50.dp
+private val MIN_WORKER_COL_WIDTH = 108.dp
+private val MIN_DAY_COL_WIDTH = 28.dp
+private val MAX_DAY_COL_WIDTH = 34.dp
+private val DAYS_TOTAL_COL_WIDTH = 38.dp
 
 /**
- * Day column width for this window. Columns stretch so the whole table (including the
- * "days" total) fits the card when there is room; on very narrow windows they stay at
- * [MIN_DAY_COL_WIDTH] and the card scrolls sideways. A fixed 394dp table used to cut the
- * total column mid-glyph on a 393dp phone ("5 1/2" read as "51").
+ * Dynamic column widths for the Week Register notebook table.
+ * Day columns stay compact (~28dp–34dp for single-character X / ½ / – marks) and the Days total
+ * column takes 38dp, giving the remaining width (at least 108dp) to the Worker Name column so
+ * similar Tamil names render cleanly across up to 2 lines without colliding.
  */
+private val LocalWorkerColWidth = staticCompositionLocalOf { MIN_WORKER_COL_WIDTH }
 private val LocalDayColWidth = staticCompositionLocalOf { MIN_DAY_COL_WIDTH }
 
 @Composable
-private fun tableWidth(): Dp = WORKER_COL_WIDTH + LocalDayColWidth.current * 7 + DAYS_TOTAL_COL_WIDTH
+private fun tableWidth(): Dp =
+    LocalWorkerColWidth.current + LocalDayColWidth.current * 7 + DAYS_TOTAL_COL_WIDTH
 
 /**
  * Screen 5 — Week Register (STRICTLY VIEW-ONLY paper notebook mirror).
@@ -95,6 +102,8 @@ fun WeekRegisterScreen(
     initialWeekStartIso: String?,
     onBackHome: () -> Unit,
     onOpenWeeklyPay: (LocalDate) -> Unit,
+    isExportingPdf: Boolean = false,
+    onExportPdf: (WeekPeriod) -> Unit = {},
     viewModel: WeekRegisterViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(initialWeekStartIso) {
@@ -113,6 +122,33 @@ fun WeekRegisterScreen(
                 title = stringResource(R.string.reg_title),
                 subtitle = stringResource(R.string.reg_view_only_note),
                 onBack = onBackHome,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            haptics.segmentTick()
+                            onExportPdf(uiState.week)
+                        },
+                        enabled = !isExportingPdf,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+                            .testTag("register_export_pdf"),
+                    ) {
+                        if (isExportingPdf) {
+                            CircularProgressIndicator(
+                                color = NaaleduColors.PresentInk,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = NaaleduIcons.Share,
+                                contentDescription = stringResource(R.string.pdf_export_cd),
+                                tint = NaaleduColors.PresentInk,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                },
             )
         },
         bottomBar = {
@@ -166,7 +202,7 @@ fun WeekRegisterScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = safeBottomPadding(innerPadding, extra = 24.dp),
+                bottom = safeBottomPadding(innerPadding, extra = 28.dp),
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -262,9 +298,20 @@ fun WeekRegisterScreen(
                 // Ruled paper ledger page (view-only; zero clickable cells)
                 item(key = "notebook_card", contentType = "notebook_table") {
                   BoxWithConstraints(Modifier.fillMaxWidth()) {
-                   val dayCol = ((maxWidth - 2.dp - WORKER_COL_WIDTH - DAYS_TOTAL_COL_WIDTH) / 7)
-                       .coerceAtLeast(MIN_DAY_COL_WIDTH)
-                   CompositionLocalProvider(LocalDayColWidth provides dayCol) {
+                   val available = (maxWidth - 2.dp).coerceAtLeast(0.dp)
+                   val baseMinWidth = MIN_WORKER_COL_WIDTH + MIN_DAY_COL_WIDTH * 7 + DAYS_TOTAL_COL_WIDTH
+                   val dayCol = if (available > baseMinWidth) {
+                       val extra = available - baseMinWidth
+                       (MIN_DAY_COL_WIDTH + (extra * 0.35f) / 7).coerceAtMost(MAX_DAY_COL_WIDTH)
+                   } else {
+                       MIN_DAY_COL_WIDTH
+                   }
+                   val workerCol = (available - dayCol * 7 - DAYS_TOTAL_COL_WIDTH)
+                       .coerceAtLeast(MIN_WORKER_COL_WIDTH)
+                   CompositionLocalProvider(
+                       LocalWorkerColWidth provides workerCol,
+                       LocalDayColWidth provides dayCol,
+                   ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -274,7 +321,7 @@ fun WeekRegisterScreen(
                             .horizontalScroll(horizontalScroll),
                     ) {
                         // Header row
-                        LedgerRow(background = NaaleduColors.PaperSubtle, height = 40.dp) {
+                        LedgerRow(background = NaaleduColors.PaperSubtle, minHeight = 40.dp) {
                             NameCell {
                                 Text(
                                     text = stringResource(R.string.reg_worker_col),
@@ -336,13 +383,14 @@ fun WeekRegisterScreen(
                             }
 
                             section.rows.forEach { row ->
-                                LedgerRow(height = 44.dp) {
+                                LedgerRow(minHeight = 48.dp) {
                                     NameCell {
                                         Text(
                                             text = row.workerName,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 18.sp),
                                             color = NaaleduColors.InkPrimary,
-                                            maxLines = 1,
+                                            maxLines = 2,
+                                            softWrap = true,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
@@ -365,7 +413,7 @@ fun WeekRegisterScreen(
 
                         // "People came" daily totals, under a strong rule like a ledger footing
                         RuleLine(NaaleduColors.BorderStrong)
-                        LedgerRow(background = NaaleduColors.PaperSubtle, height = 56.dp) {
+                        LedgerRow(background = NaaleduColors.PaperSubtle, minHeight = 56.dp) {
                             NameCell {
                                 Text(
                                     text = stringResource(R.string.reg_people_came),
@@ -401,14 +449,15 @@ fun WeekRegisterScreen(
 
 @Composable
 private fun LedgerRow(
-    height: androidx.compose.ui.unit.Dp,
+    minHeight: Dp,
     background: Color = Color.Transparent,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     Row(
         modifier = Modifier
             .background(background)
-            .height(height),
+            .defaultMinSize(minHeight = minHeight)
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -429,13 +478,13 @@ private fun RuleLine(color: Color) {
 private fun NameCell(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .width(WORKER_COL_WIDTH)
+            .width(LocalWorkerColWidth.current)
             .fillMaxHeight()
             .drawBehind {
                 val x = size.width - 2.dp.toPx()
                 drawLine(NaaleduColors.CutInk.copy(alpha = 0.45f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
             }
-            .padding(start = 10.dp, end = 8.dp),
+            .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) { content() }
 }
@@ -469,7 +518,7 @@ private fun TotalCell(content: @Composable () -> Unit) {
 private fun RegisterMark(cell: RegisterCellState) {
     val symbol = when (cell) {
         RegisterCellState.PRESENT -> "X"
-        RegisterCellState.HALF -> "1/2"
+        RegisterCellState.HALF -> "½"
         RegisterCellState.ABSENT -> "–"
         RegisterCellState.FUTURE -> ""
     }

@@ -4,44 +4,36 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.text.font.FontWeight
-import com.naaledu.app.core.designsystem.CornerStampBadge
-import com.naaledu.app.core.designsystem.NaaleduShape
-import com.naaledu.app.core.designsystem.SectionLabel
-import com.naaledu.app.core.designsystem.SegmentOption
-import com.naaledu.app.core.designsystem.SegmentedToggle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +46,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,22 +61,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naaledu.app.R
-import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.designsystem.ConflictWarningCard
 import com.naaledu.app.core.designsystem.MinTouchTarget
 import com.naaledu.app.core.designsystem.NaaleduColors
 import com.naaledu.app.core.designsystem.NaaleduIcons
 import com.naaledu.app.core.designsystem.NaaleduMotion
+import com.naaledu.app.core.designsystem.NaaleduShape
 import com.naaledu.app.core.designsystem.NaaleduTheme
 import com.naaledu.app.core.designsystem.PrimaryBottomButton
 import com.naaledu.app.core.designsystem.SemanticState
@@ -91,12 +88,12 @@ import com.naaledu.app.core.designsystem.StateBadge
 import com.naaledu.app.core.designsystem.WorkerAvatar
 import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.designsystem.rememberReduceMotion
+import com.naaledu.app.core.designsystem.topHairline
 import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.domain.model.AttendanceMark
 import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
-import com.naaledu.app.ui.common.rememberWorkerGridColumns
 import com.naaledu.app.ui.common.safeBottomPadding
 import java.time.LocalDate
 
@@ -117,7 +114,6 @@ fun DailyAttendanceScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberFarmHaptics()
     val reduceMotion = rememberReduceMotion()
-    val gridColumns = rememberWorkerGridColumns()
 
     Scaffold(
         containerColor = NaaleduColors.PaperCanvas,
@@ -214,7 +210,6 @@ fun DailyAttendanceScreen(
                 AttendanceStep1Content(
                     uiState = uiState,
                     language = language,
-                    gridColumns = gridColumns,
                     reduceMotion = reduceMotion,
                     contentPadding = innerPadding,
                     onPrevDay = {
@@ -231,12 +226,8 @@ fun DailyAttendanceScreen(
                         haptics.confirm()
                         viewModel.markEveryoneCame()
                     },
-                    onModeChange = { mode ->
-                        haptics.segmentTick()
-                        viewModel.setMode(mode)
-                    },
-                    onTapWorker = { workerId ->
-                        when (viewModel.tapWorker(workerId)) {
+                    onToggleMark = { workerId, targetMark ->
+                        when (viewModel.toggleWorkerMark(workerId, targetMark)) {
                             TapWorkerOutcome.MARKED -> haptics.markOn()
                             TapWorkerOutcome.CLEARED -> haptics.markOff()
                             TapWorkerOutcome.LOCKED -> haptics.reject()
@@ -275,30 +266,20 @@ fun DailyAttendanceScreen(
                 )
             },
             confirmButton = {
-                if (uiState.isOwner) {
-                    Button(
-                        onClick = {
-                            viewModel.dismissNotice()
-                            onOpenWeeklyPay(uiState.selectedDate)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.AdvanceInk),
-                    ) {
-                        Text(stringResource(R.string.att_open_weekly_pay))
-                    }
-                } else {
-                    TextButton(onClick = viewModel::dismissNotice) {
-                        Text(stringResource(R.string.common_close))
-                    }
+                Button(
+                    onClick = {
+                        viewModel.dismissNotice()
+                        onOpenWeeklyPay(uiState.selectedDate)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NaaleduColors.AdvanceInk),
+                ) {
+                    Text(stringResource(R.string.att_open_weekly_pay))
                 }
             },
-            dismissButton = if (uiState.isOwner) {
-                {
-                    TextButton(onClick = viewModel::dismissNotice) {
-                        Text(stringResource(R.string.common_close))
-                    }
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissNotice) {
+                    Text(stringResource(R.string.common_close))
                 }
-            } else {
-                null
             },
         )
     }
@@ -308,32 +289,28 @@ fun DailyAttendanceScreen(
 private fun AttendanceStep1Content(
     uiState: DailyAttendanceUiState,
     language: AppLanguage,
-    gridColumns: Int,
     reduceMotion: Boolean,
     contentPadding: PaddingValues,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
     onSameAsLastDay: () -> Unit,
     onEveryoneCame: () -> Unit,
-    onModeChange: (AttendanceMark) -> Unit,
-    onTapWorker: (String) -> Unit,
+    onToggleMark: (String, AttendanceMark) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(gridColumns),
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .consumeWindowInsets(contentPadding),
         contentPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
+            start = 16.dp,
+            end = 16.dp,
             top = contentPadding.calculateTopPadding() + 12.dp,
             bottom = safeBottomPadding(contentPadding, extra = 24.dp),
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Date selector row
-        item(key = "date_bar", span = { GridItemSpan(gridColumns) }, contentType = "header") {
+        item(key = "date_bar", contentType = "header") {
             DateSelectorBar(
                 selectedDate = uiState.selectedDate,
                 today = uiState.today,
@@ -345,7 +322,7 @@ private fun AttendanceStep1Content(
         }
 
         // Shortcut buttons: "Same as [last working day]" + "Everyone came"
-        item(key = "shortcuts", span = { GridItemSpan(gridColumns) }, contentType = "shortcuts") {
+        item(key = "shortcuts", contentType = "shortcuts") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -362,7 +339,10 @@ private fun AttendanceStep1Content(
                         .defaultMinSize(minHeight = MinTouchTarget),
                     shape = NaaleduShape.Key,
                     border = BorderStroke(1.5.dp, NaaleduColors.BorderHairline),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = NaaleduColors.CardSurface, contentColor = NaaleduColors.InkPrimary),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = NaaleduColors.CardSurface,
+                        contentColor = NaaleduColors.InkPrimary,
+                    ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     Text(
@@ -403,18 +383,10 @@ private fun AttendanceStep1Content(
             }
         }
 
-        // Mode bar: ✓ Present / ½ Half day
-        item(key = "mode_bar", span = { GridItemSpan(gridColumns) }, contentType = "mode_bar") {
-            ModeSelectorBar(
-                activeMode = uiState.activeMode,
-                onModeChange = onModeChange,
-            )
-        }
-
         // Inline notice (e.g. future date / no working day)
         uiState.noticeRes?.let { res ->
             if (uiState.lockedWorkerAlertName == null) {
-                item(key = "notice", span = { GridItemSpan(gridColumns) }, contentType = "notice") {
+                item(key = "notice", contentType = "notice") {
                     Surface(
                         color = NaaleduColors.WarningSurface,
                         shape = MaterialTheme.shapes.medium,
@@ -434,7 +406,7 @@ private fun AttendanceStep1Content(
         }
 
         if (uiState.tiles.isEmpty()) {
-            item(key = "empty", span = { GridItemSpan(gridColumns) }, contentType = "empty") {
+            item(key = "empty", contentType = "empty") {
                 Surface(
                     color = NaaleduColors.CardSurface,
                     shape = MaterialTheme.shapes.large,
@@ -455,24 +427,24 @@ private fun AttendanceStep1Content(
             uiState.sections.forEach { section ->
                 item(
                     key = "att_grp_${section.groupId ?: "ungrouped"}",
-                    span = { GridItemSpan(gridColumns) },
                     contentType = "group_header",
                 ) {
                     GroupSectionHeader(
                         groupName = section.groupName,
                         groupColor = section.groupColor,
-                        modifier = Modifier.padding(top = 4.dp),
+                        trailingBadge = "${section.markedCount} / ${section.totalCount}",
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                     )
                 }
                 items(
                     items = section.tiles,
                     key = { it.worker.id },
-                    contentType = { "worker_tile" },
+                    contentType = { "worker_roll_row" },
                 ) { tile ->
-                    AttendanceWorkerGridTile(
+                    AttendanceRollCallRow(
                         tile = tile,
                         reduceMotion = reduceMotion,
-                        onClick = { onTapWorker(tile.worker.id) },
+                        onToggleMark = { targetMark -> onToggleMark(tile.worker.id, targetMark) },
                         modifier = Modifier.animateItem(
                             placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
                         ),
@@ -483,12 +455,12 @@ private fun AttendanceStep1Content(
             items(
                 items = uiState.tiles,
                 key = { it.worker.id },
-                contentType = { "worker_tile" },
+                contentType = { "worker_roll_row" },
             ) { tile ->
-                AttendanceWorkerGridTile(
+                AttendanceRollCallRow(
                     tile = tile,
                     reduceMotion = reduceMotion,
-                    onClick = { onTapWorker(tile.worker.id) },
+                    onToggleMark = { targetMark -> onToggleMark(tile.worker.id, targetMark) },
                     modifier = Modifier.animateItem(
                         placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
                     ),
@@ -563,60 +535,12 @@ private fun DateSelectorBar(
 }
 
 @Composable
-private fun ModeSelectorBar(
-    activeMode: AttendanceMark,
-    onModeChange: (AttendanceMark) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(stringResource(R.string.att_mode_label))
-        val presentLabel = stringResource(R.string.att_mode_present)
-        val halfLabel = stringResource(R.string.att_mode_half)
-        val checkIcon = NaaleduIcons.Check
-        val halfIcon = NaaleduIcons.Half
-        // Remembered so the toggle's options param is not a fresh list on every recomposition.
-        val options = remember(presentLabel, halfLabel, checkIcon, halfIcon) {
-            listOf(
-                SegmentOption(
-                    value = AttendanceMark.PRESENT,
-                    label = presentLabel,
-                    icon = checkIcon,
-                    fill = NaaleduColors.PresentInk,
-                    ink = NaaleduColors.PresentInk,
-                ),
-                SegmentOption(
-                    value = AttendanceMark.HALF,
-                    label = halfLabel,
-                    icon = halfIcon,
-                    fill = NaaleduColors.HalfFill,
-                    ink = NaaleduColors.HalfInk,
-                ),
-            )
-        }
-        SegmentedToggle(
-            options = options,
-            selected = activeMode,
-            onSelect = onModeChange,
-        )
-    }
-}
-
-@Composable
-private fun AttendanceWorkerGridTile(
+private fun AttendanceRollCallRow(
     tile: AttendanceWorkerTile,
     reduceMotion: Boolean,
-    onClick: () -> Unit,
+    onToggleMark: (AttendanceMark) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scale = remember(tile.worker.id) { Animatable(1f) }
-    LaunchedEffect(tile.mark) {
-        if (!reduceMotion && tile.mark != AttendanceMark.ABSENT) {
-            scale.snapTo(0.6f)
-            scale.animateTo(1f, animationSpec = NaaleduMotion.StampSpring)
-        } else {
-            scale.snapTo(1f)
-        }
-    }
-
     val state = when {
         tile.hasConflict -> SemanticState.CONFLICT
         tile.mark == AttendanceMark.PRESENT -> SemanticState.PRESENT
@@ -630,100 +554,258 @@ private fun AttendanceWorkerGridTile(
         tile.mark == AttendanceMark.HALF -> stringResource(R.string.state_half)
         else -> stringResource(R.string.state_absent)
     }
-    val tileCd = stringResource(R.string.att_tile_cd, tile.worker.name, stateLabel)
-    val marked = state != SemanticState.ABSENT
+    val marked = tile.mark != AttendanceMark.ABSENT
     val stateIcon = if (tile.isLocked) NaaleduIcons.Lock else NaaleduIcons.forState(state)
-    val tagInk by animateColorAsState(
+
+    val rowBg by animateColorAsState(
+        targetValue = when {
+            tile.hasConflict -> NaaleduColors.WarningSurface
+            tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentSurface
+            tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfSurface
+            else -> NaaleduColors.CardSurface
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "roll_row_bg",
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = when {
+            tile.hasConflict -> NaaleduColors.WarningInk.copy(alpha = 0.65f)
+            tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentInk.copy(alpha = 0.45f)
+            tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfFill.copy(alpha = 0.5f)
+            else -> NaaleduColors.BorderHairline
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "roll_row_border",
+    )
+    val spineColor by animateColorAsState(
+        targetValue = when {
+            tile.hasConflict -> NaaleduColors.WarningInk
+            tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentInk
+            tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfFill
+            else -> Color.Transparent
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "roll_row_spine",
+    )
+    val statusInk by animateColorAsState(
         targetValue = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink,
         animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
-        label = "tile_tag_ink",
-    )
-    val tileBg by animateColorAsState(
-        targetValue = if (marked) state.surface else Color.Transparent,
-        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
-        label = "tile_bg",
-    )
-    val tileBorder by animateColorAsState(
-        targetValue = if (marked) state.fill.copy(alpha = 0.55f) else NaaleduColors.BorderHairline,
-        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
-        label = "tile_border",
+        label = "roll_row_status_ink",
     )
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minWidth = 88.dp)
-            .clip(NaaleduShape.Tile)
+            .defaultMinSize(minHeight = 68.dp)
+            .testTag("att_row_${tile.worker.id}")
+            .clip(NaaleduShape.Key)
             .drawBehind {
-                val r = 18.dp.toPx()
-                drawRoundRect(color = tileBg, cornerRadius = CornerRadius(r, r))
-                val strokePx = (if (marked) 1.5.dp else 1.dp).toPx()
+                val r = 14.dp.toPx()
+                drawRoundRect(color = rowBg, cornerRadius = CornerRadius(r, r))
+                if (spineColor.alpha > 0f) {
+                    drawRect(
+                        color = spineColor,
+                        topLeft = Offset.Zero,
+                        size = Size(5.dp.toPx(), size.height),
+                    )
+                }
+                val strokePx = (if (marked || tile.hasConflict) 1.5.dp else 1.dp).toPx()
                 drawRoundRect(
-                    color = tileBorder,
+                    color = rowBorder,
                     topLeft = Offset(strokePx / 2f, strokePx / 2f),
                     size = Size(size.width - strokePx, size.height - strokePx),
                     cornerRadius = CornerRadius((r - strokePx / 2f).coerceAtLeast(0f)),
                     style = Stroke(width = strokePx),
                 )
             }
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = tileCd }
-            .padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
+        WorkerAvatar(
+            name = tile.worker.name,
+            groupColor = NaaleduColors.groupOrNeutral(tile.groupColor),
+            contentDescription = null,
+            photoFile = tile.photoFile,
+            size = 44.dp,
+            faded = false,
+            square = true,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            WorkerAvatar(
-                name = tile.worker.name,
-                groupColor = NaaleduColors.groupOrNeutral(tile.groupColor),
-                contentDescription = null,
-                photoFile = tile.photoFile,
-                size = maxWidth,
-                faded = !marked,
-                square = true,
+            BasicText(
+                text = tile.worker.name,
+                style = MaterialTheme.typography.titleSmall.copy(color = NaaleduColors.InkPrimary),
+                maxLines = 2,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 14.sp,
+                    maxFontSize = 16.sp,
+                    stepSize = 0.5.sp,
+                ),
             )
-            if (marked || tile.isLocked) {
-                CornerStampBadge(
-                    fill = if (tile.isLocked) NaaleduColors.AbsentInk else state.fill,
-                    icon = stateIcon,
-                    size = 30.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 4.dp, y = (-4).dp)
-                        .graphicsLayer {
-                            scaleX = scale.value
-                            scaleY = scale.value
-                        },
+            // Colour + Icon + Text on every row (never colour alone)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = stateIcon,
+                    contentDescription = null,
+                    tint = statusInk,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stateLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (marked || tile.hasConflict) FontWeight.SemiBold else FontWeight.Medium,
+                    color = statusInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Text(
-            text = tile.worker.name,
-            style = MaterialTheme.typography.labelLarge,
-            color = NaaleduColors.InkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        // Colour + Icon + Text on every tile (never colour alone)
         Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(stateIcon, contentDescription = null, tint = tagInk, modifier = Modifier.size(15.dp))
-            Text(
-                text = stateLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (marked) FontWeight.Bold else FontWeight.Medium,
-                color = tagInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val presentSelected = tile.mark == AttendanceMark.PRESENT
+            val halfSelected = tile.mark == AttendanceMark.HALF
+            RollCallMarkKey(
+                selected = presentSelected,
+                isLocked = tile.isLocked,
+                selectedFill = NaaleduColors.PresentInk,
+                unselectedInk = NaaleduColors.PresentInk,
+                reduceMotion = reduceMotion,
+                contentDescription = stringResource(R.string.att_mark_present_cd, tile.worker.name),
+                onClick = { onToggleMark(AttendanceMark.PRESENT) },
+                modifier = Modifier.testTag("att_present_${tile.worker.id}"),
+            ) { tint ->
+                Icon(
+                    imageVector = NaaleduIcons.Check,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            RollCallMarkKey(
+                selected = halfSelected,
+                isLocked = tile.isLocked,
+                selectedFill = NaaleduColors.HalfFill,
+                unselectedInk = NaaleduColors.HalfInk,
+                reduceMotion = reduceMotion,
+                contentDescription = stringResource(R.string.att_mark_half_cd, tile.worker.name),
+                onClick = { onToggleMark(AttendanceMark.HALF) },
+                modifier = Modifier.testTag("att_half_${tile.worker.id}"),
+            ) { tint ->
+                Text(
+                    text = stringResource(R.string.att_half_symbol),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = tint,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun RollCallMarkKey(
+    selected: Boolean,
+    isLocked: Boolean,
+    selectedFill: Color,
+    unselectedInk: Color,
+    reduceMotion: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (tint: Color) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val stampScale = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (!reduceMotion && selected) {
+            stampScale.snapTo(0.84f)
+            stampScale.animateTo(1f, animationSpec = NaaleduMotion.StampSpring)
+        } else {
+            stampScale.snapTo(1f)
+        }
+    }
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) 0.93f else 1f,
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.SpatialFast),
+        label = "roll_key_press",
+    )
+    val bg by animateColorAsState(
+        targetValue = when {
+            isLocked && selected -> NaaleduColors.AbsentInk
+            isLocked -> NaaleduColors.AbsentSurface
+            selected -> selectedFill
+            else -> NaaleduColors.CardSurface
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "roll_key_bg",
+    )
+    val border by animateColorAsState(
+        targetValue = when {
+            isLocked -> NaaleduColors.BorderHairline
+            selected -> selectedFill
+            else -> NaaleduColors.BorderHairline
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "roll_key_border",
+    )
+    val tint by animateColorAsState(
+        targetValue = when {
+            isLocked && selected -> NaaleduColors.CardSurface
+            isLocked -> NaaleduColors.AbsentInk
+            selected -> NaaleduColors.CardSurface
+            else -> unselectedInk
+        },
+        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+        label = "roll_key_tint",
+    )
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+            .graphicsLayer {
+                val s = stampScale.value * pressScale
+                scaleX = s
+                scaleY = s
+            }
+            .clip(NaaleduShape.Segment)
+            .drawBehind {
+                val r = 12.dp.toPx()
+                drawRoundRect(color = bg, cornerRadius = CornerRadius(r, r))
+                val strokePx = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = border,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius((r - strokePx / 2f).coerceAtLeast(0f)),
+                    style = Stroke(width = strokePx),
+                )
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(color = selectedFill),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                this.contentDescription = contentDescription
+                this.selected = selected
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        content(tint)
     }
 }
 

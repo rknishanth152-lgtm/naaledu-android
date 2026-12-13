@@ -110,6 +110,9 @@
     <string name="att_no_last_day">கடந்த 14 நாட்களில் வேலை நாள் இல்லை.</string>
     <string name="att_locked_confirm">%1$s-க்கு இந்த வாரச் சம்பளம் கொடுத்தாச்சு. இந்த நாளை மாற்றினால் சம்பளம் %2$s மாறும். தொடரவா?</string>
     <string name="att_tile_cd">%1$s, %2$s</string>
+    <string name="att_mark_present_cd">%1$s வந்ததாகக் குறி</string>
+    <string name="att_mark_half_cd">%1$s அரை நாள் குறி</string>
+    <string name="att_half_symbol">½</string>
 
     <!-- Give / Cut money -->
     <string name="money_title">பணம் கொடு / பிடி</string>
@@ -197,7 +200,7 @@
     <string name="reg_day_fr">வெ</string>
     <string name="reg_day_sa">ச</string>
     <string name="reg_people_came">வந்தவர்கள்</string>
-    <string name="reg_legend">X வந்தார் · 1/2 அரை நாள் · – வரவில்லை</string>
+    <string name="reg_legend">X வந்தார் · ½ அரை நாள் · – வரவில்லை</string>
     <string name="reg_pay_link">இந்த நாட்கள் %1$s வாரச் சம்பளத்தில் சேரும்</string>
 
     <!-- Workers & Groups -->
@@ -454,6 +457,58 @@
         <item quantity="other">%1$d முரண்பாடுகள்</item>
     </plurals>
     <string name="worker_photo_short">புகைப்படம்</string>
+
+    <!-- Weekly Register & Payment PDF Export -->
+    <string name="pdf_export_title">வார பதிவேடு PDF</string>
+    <string name="pdf_export_subtitle">வருகை &amp; சம்பள பதிவேட்டுத் தாள்</string>
+    <string name="pdf_export_button">PDF எடு</string>
+    <string name="pdf_export_loading">PDF உருவாகிறது…</string>
+    <string name="pdf_export_cd">வார பதிவேடு PDF பகிர்</string>
+    <string name="pdf_export_error">PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="pdf_share_chooser">வார பதிவேடு PDF பகிர்</string>
+    <string name="pdf_header_subtitle">வார வருகை &amp; சம்பள பதிவேடு</string>
+    <string name="pdf_generated_on">உருவாக்கியது: %1$s</string>
+    <string name="pdf_cont_suffix">(தொடர்ச்சி)</string>
+    <string name="pdf_card_workers_days">ஆட்கள் &amp; நாட்கள்</string>
+    <string name="pdf_card_wages">மொத்த வேலைக் கூலி</string>
+    <string name="pdf_card_wages_sub">நாள் வாரியாக கணக்கிடப்பட்டது</string>
+    <string name="pdf_card_adjustments">மாற்றங்கள்</string>
+    <string name="pdf_card_net_pay">மொத்த நிகர சம்பளம்</string>
+    <string name="pdf_card_paid_pending">கொடுத்தது: %1$s  •  பாக்கி: %2$s</string>
+    <string name="pdf_card_extra_cut">கூடுதல் +%1$s  •  பிடி −%2$s</string>
+    <string name="pdf_card_adv">முன்பணம் −%1$s</string>
+    <string name="pdf_col_serial">#</string>
+    <string name="pdf_col_worker">பணியாளர் பெயர்</string>
+    <string name="pdf_col_days">நாள்</string>
+    <string name="pdf_col_rate">தினக்கூலி</string>
+    <string name="pdf_col_wages">கூலி</string>
+    <string name="pdf_col_adjustments">கூடு / பிடி / முன்</string>
+    <string name="pdf_col_net_pay">நிகர சம்பளம்</string>
+    <string name="pdf_col_status">நிலை</string>
+    <string name="pdf_status_paid">கொடுத்தது</string>
+    <string name="pdf_status_pending">பாக்கி</string>
+    <string name="pdf_status_conflict">முரண்பாடு</string>
+    <string name="pdf_group_subtotal">%1$s கூட்டுத்தொகை</string>
+    <string name="pdf_grand_total">மொத்த கூட்டுத்தொகை</string>
+    <string name="pdf_money_log_title">பண மாற்றப் பதிவுகள் (கூடுதல் / பிடித்தம் / முன்பணம்)</string>
+    <string name="pdf_money_col_date">தேதி</string>
+    <string name="pdf_money_col_worker">பணியாளர்</string>
+    <string name="pdf_money_col_type">வகை</string>
+    <string name="pdf_money_col_amount">தொகை</string>
+    <string name="pdf_money_col_note">காரணம் / குறிப்பு</string>
+    <string name="pdf_audit_title">பட்டுவாடா &amp; சரிபார்ப்பு குறிப்புகள்</string>
+    <string name="pdf_audit_paid_prefix">சம்பளம் பெற்றவர்கள்: </string>
+    <string name="pdf_audit_paid_item">%1$s (%2$s)</string>
+    <string name="pdf_wage_change_footnote">*வாரத்தின் நடுவில் தினக்கூலி மாறியது — நாள் வாரியாகக் கணக்கிடப்பட்டது.</string>
+    <string name="pdf_conflict_warning_title">தீர்க்கப்படாத வருகை முரண்பாடுகள்</string>
+    <string name="pdf_conflict_warning_body">சம்பளம் முடிக்கும் முன் செயலியில் இந்த முரண்பாடுகளைச் சரிசெய்யவும்: %1$s</string>
+    <string name="pdf_signoff_checked">சரிபார்த்தவர்</string>
+    <string name="pdf_signoff_date">தேதி</string>
+    <string name="pdf_footer_brand">நாளேடு (Naaledu)</string>
+    <string name="pdf_footer_page">பக்கம் %1$d / %2$d</string>
+    <string name="pdf_legend_line">X வந்தார்  •  ½ அரை நாள்  •  – வரவில்லை  •  ! முரண்பாடு</string>
+    <string name="pdf_carried_in_tag">முன் பாக்கி −%1$s</string>
+    <string name="pdf_adj_tag">மாற்றம் %1$s</string>
     <string name="worker_stop_short">வரவில்லை</string>
     <string name="worker_reactivate_short">வருகிறார்</string>
 </resources>

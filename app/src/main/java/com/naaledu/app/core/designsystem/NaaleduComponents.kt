@@ -139,16 +139,31 @@ fun WorkerAvatar(
     square: Boolean = false,
 ) {
     val initial = remember(name) { firstGrapheme(name) }
-    val outer = if (square) NaaleduShape.Photo else CircleShape
-    val inner = if (square) RoundedCornerShape(10.dp) else CircleShape
+    val compactSquare = square && size <= 52.dp
+    val outer = when {
+        compactSquare -> RoundedCornerShape(12.dp)
+        square -> NaaleduShape.Photo
+        else -> CircleShape
+    }
+    val inner = when {
+        compactSquare -> RoundedCornerShape(8.dp)
+        square -> RoundedCornerShape(10.dp)
+        else -> CircleShape
+    }
+    val borderWidth = if (compactSquare) 2.dp else 3.dp
+    val innerPad = when {
+        compactSquare -> 3.dp
+        square -> 4.dp
+        else -> 5.dp
+    }
     Box(
         modifier = modifier
             .size(size)
             .graphicsLayer { alpha = if (faded) 0.5f else 1f }
             .clip(outer)
             .background(NaaleduColors.CardSurface)
-            .border(3.dp, groupColor, outer)
-            .padding(if (square) 4.dp else 5.dp)
+            .border(borderWidth, groupColor, outer)
+            .padding(innerPad)
             .clip(inner)
             .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -170,7 +185,11 @@ fun WorkerAvatar(
                 Text(
                     text = initial,
                     color = if (square) groupColor else NaaleduColors.CardSurface,
-                    style = if (square && size >= 64.dp) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                    style = when {
+                        compactSquare -> MaterialTheme.typography.titleMedium
+                        square && size >= 64.dp -> MaterialTheme.typography.headlineLarge
+                        else -> MaterialTheme.typography.titleLarge
+                    },
                     fontWeight = FontWeight.Bold,
                 )
             }

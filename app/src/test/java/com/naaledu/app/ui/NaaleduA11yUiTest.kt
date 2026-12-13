@@ -29,6 +29,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -251,11 +252,22 @@ class NaaleduA11yUiTest {
         return false
     }
 
-    // ------------------------------------------------------------------ 1. Daily Attendance grid
+    // ------------------------------------------------------------------ 1. Daily Attendance roll-call rows
 
     @Test
-    fun dailyAttendance_ta_360dp_fontScale13_rendersThreeAcrossTilesAtLeast88dpAndUnclippedCta() {
-        val session = session()
+    fun dailyAttendance_ta_360dp_fontScale13_rollCallRowsRenderFullTamilNamesAnd48dpControlsAnd56dpCta() {
+        val longTamilWorkers = listOf(
+            Worker("w0", Fixtures.FARM, "ஆண்டிச்சாமி", Gender.MAN, Fixtures.PUDUR, dailyWagePaise = 50_000L),
+            Worker("w1", Fixtures.FARM, "செல்லக்கண்ணு", Gender.WOMAN, Fixtures.PUDUR, dailyWagePaise = 40_000L),
+            Worker("w2", Fixtures.FARM, "செல்லம்மாள்", Gender.WOMAN, Fixtures.PUDUR, dailyWagePaise = 40_000L),
+            Worker("w3", Fixtures.FARM, "அழகர்சாமி", Gender.MAN, Fixtures.PUDUR, dailyWagePaise = 45_000L),
+        )
+        val session = FakeSessionSource(
+            session().state.value.copy(
+                workers = longTamilWorkers,
+                attendanceWindow = emptyList(),
+            ),
+        )
         val vm = DailyAttendanceViewModel(session, FakeAttendanceRepository(), UndoManager())
         setTamilContent {
             DailyAttendanceScreen(
@@ -269,24 +281,53 @@ class NaaleduA11yUiTest {
             )
         }
 
-        // The grid orders workers its own way (by group, then name): collect all six tiles, sort by position.
-        val bounds = workers.map { w ->
-            compose.onNode(hasContentDescription(w.name, substring = true) and hasClickAction())
-                .fetchSemanticsNode().boundsInRoot
-        }.sortedWith(compareBy({ it.top }, { it.left }))
+        val list = compose.onNode(hasScrollToIndexAction())
+        val rowTops = mutableListOf<Float>()
+        longTamilWorkers.forEach { worker ->
+            list.performScrollToNode(hasText(worker.name))
+            val nameNode = compose.onNodeWithText(worker.name).assertIsDisplayed().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            nameNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            if (layouts.isNotEmpty()) {
+                val l = layouts.first()
+                assertFalse(
+                    "Tamil worker name '${worker.name}' overflowed in Roll-Call row (w=${l.didOverflowWidth}, h=${l.didOverflowHeight}, lines=${l.lineCount})",
+                    l.hasVisualOverflow,
+                )
+            }
 
-        // First three tiles share a row; the fourth wraps → 3-across.
-        val firstRowTop = bounds[0].top
-        assertEquals(firstRowTop, bounds[1].top, 1f)
-        assertEquals(firstRowTop, bounds[2].top, 1f)
-        assertTrue("4th tile must wrap to a new row (3-across)", bounds[3].top >= bounds[0].bottom - 1f)
-        assertEquals("3 distinct columns in row 1", 3, bounds.take(3).map { it.left.toInt() }.distinct().size)
-        assertEquals("row 2 also holds 3 tiles", bounds[3].top, bounds[5].top, 1f)
+            // Inline ✓ (Present) and ½ (Half) keys must each meet >= 48dp touch targets
+            val presentBtn = compose.onNodeWithTag("att_present_${worker.id}").assertIsDisplayed().fetchSemanticsNode()
+            val halfBtn = compose.onNodeWithTag("att_half_${worker.id}").assertIsDisplayed().fetchSemanticsNode()
+            assertTrue("Present button width < 48dp", pxToDp(presentBtn.boundsInRoot.width) >= 48f)
+            assertTrue("Present button height < 48dp", pxToDp(presentBtn.boundsInRoot.height) >= 48f)
+            assertTrue("Half button width < 48dp", pxToDp(halfBtn.boundsInRoot.width) >= 48f)
+            assertTrue("Half button height < 48dp", pxToDp(halfBtn.boundsInRoot.height) >= 48f)
 
-        bounds.forEachIndexed { i, b ->
-            val widthDp = pxToDp(b.width)
-            assertTrue("tile $i width ${widthDp}dp < 88dp", widthDp >= 88f)
+            val rowNode = compose.onNodeWithTag("att_row_${worker.id}").fetchSemanticsNode()
+            assertTrue("Roll-Call row height ${pxToDp(rowNode.boundsInRoot.height)}dp < 68dp", pxToDp(rowNode.boundsInRoot.height) >= 68f)
+            rowTops += rowNode.boundsInRoot.top
         }
+
+        // Single-column roll-call: rows are strictly stacked vertically (no multi-column sharing of row tops)
+        assertEquals(rowTops.size, rowTops.map { it.toInt() }.distinct().size)
+
+        // Verify one-tap toggle on inline ✓ and ½ buttons (Present -> Half -> Clear)
+        list.performScrollToNode(hasText(longTamilWorkers.first().name))
+        compose.onNodeWithTag("att_present_w0").performClick()
+        compose.waitForIdle()
+        assertEquals(1, vm.uiState.value.presentCount)
+        assertEquals(0, vm.uiState.value.halfCount)
+
+        compose.onNodeWithTag("att_half_w0").performClick()
+        compose.waitForIdle()
+        assertEquals(0, vm.uiState.value.presentCount)
+        assertEquals(1, vm.uiState.value.halfCount)
+
+        compose.onNodeWithTag("att_half_w0").performClick()
+        compose.waitForIdle()
+        assertEquals(0, vm.uiState.value.presentCount)
+        assertEquals(0, vm.uiState.value.halfCount)
 
         // Primary bottom CTA ("அடுத்து …" with counts) is present, 56dp+, and not clipped at 1.3x Tamil.
         val uiState = vm.uiState.value
@@ -456,7 +497,7 @@ class NaaleduA11yUiTest {
         val markMatcher = SemanticsMatcher("register mark") { node ->
             val text = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
                 ?.joinToString("") { it.text }
-            text == "X" || text == "1/2" || text == "–"
+            text == "X" || text == "½" || text == "–"
         }
         val cells = compose.onAllNodes(markMatcher, useUnmergedTree = true).fetchSemanticsNodes()
         // 6 workers × 5 present days + 2 half days are rendered as marks.
@@ -467,7 +508,7 @@ class NaaleduA11yUiTest {
                 cell.hasClickOrLongClickInAncestry(),
             )
         }
-        assertTrue(compose.onAllNodesWithText("1/2", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+        assertTrue(compose.onAllNodesWithText("½", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
         assertAllClickablesMeetTouchTarget("Week Register")
     }
 
@@ -1233,5 +1274,96 @@ class NaaleduA11yUiTest {
                 assertEquals("Detail tab label '$label' must fit on 1 line", 1, results.first().lineCount)
             }
         }
+    }
+
+    @Test
+    fun weekRegister_twoLineTamilNames_andPdfExportButtonsMeet48dpWithoutClipping() {
+        // 1. Week Register: similar long Tamil names stay distinguishable across 2 lines + top-bar PDF button >= 48dp
+        val similarTamilWorkers = listOf(
+            Worker("w-c1", Fixtures.FARM, "செல்லக்கண்ணு", Gender.WOMAN, Fixtures.PUDUR, dailyWagePaise = 40_000L),
+            Worker("w-c2", Fixtures.FARM, "செல்லம்மாள்", Gender.WOMAN, Fixtures.PUDUR, dailyWagePaise = 40_000L),
+        )
+        val regSession = FakeSessionSource(
+            session().state.value.copy(
+                workers = similarTamilWorkers,
+                attendanceWindow = listOf(
+                    Attendance(Fixtures.FARM, "w-c1", Fixtures.SUN, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L))),
+                    Attendance(Fixtures.FARM, "w-c2", Fixtures.SUN, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.HALF, 1_000L))),
+                ),
+            ),
+        )
+        val regVm = WeekRegisterViewModel(regSession, FakeAttendanceRepository())
+        var exportedRegWeek: com.naaledu.app.domain.model.WeekPeriod? = null
+        setTamilContent {
+            WeekRegisterScreen(
+                language = AppLanguage.TAMIL,
+                initialWeekStartIso = Fixtures.SUN.toString(),
+                onBackHome = {},
+                onOpenWeeklyPay = {},
+                onExportPdf = { exportedRegWeek = it },
+                viewModel = regVm,
+            )
+        }
+
+        similarTamilWorkers.forEach { w ->
+            val node = compose.onNodeWithText(w.name).assertIsDisplayed().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            if (layouts.isNotEmpty()) {
+                assertFalse("Week Register name '${w.name}' must not clip/ellipsis", layouts.first().hasVisualOverflow)
+            }
+        }
+
+        val regPdfBtn = compose.onNodeWithTag("register_export_pdf").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Register PDF button width < 48dp", pxToDp(regPdfBtn.boundsInRoot.width) >= 48f)
+        assertTrue("Register PDF button height < 48dp", pxToDp(regPdfBtn.boundsInRoot.height) >= 48f)
+        compose.onNodeWithTag("register_export_pdf").performClick()
+        compose.waitForIdle()
+        assertEquals(Fixtures.SUN, exportedRegWeek?.start)
+    }
+
+    @Test
+    fun farmSummary_weeklyRegisterPdfCard_meets48dpTouchTargetWithoutClipping() {
+        val summary = SummaryCalculator(emptyList()).calculateFarmSummary(
+            workers = listOf(workers.first()),
+            groups = listOf(Group(Fixtures.PUDUR, Fixtures.FARM, "Pudur", GroupColor.VIOLET)),
+            attendance = listOf(
+                Attendance(Fixtures.FARM, "w0", today, mapOf(Fixtures.AMMA to MemberMark(AttendanceMark.PRESENT, 1_000L))),
+            ),
+            moneyEntries = emptyList(),
+            settlements = emptyList(),
+            period = SummaryPeriod.THIS_WEEK,
+            today = today,
+            settleDay = DayOfWeek.SATURDAY,
+        )
+        var exportedWeek: com.naaledu.app.domain.model.WeekPeriod? = null
+        setTamilContent {
+            FarmSummaryContent(
+                uiState = FarmSummaryUiState(
+                    activeFarmId = Fixtures.FARM,
+                    farmName = "தெற்கு தோட்டம்",
+                    period = SummaryPeriod.THIS_WEEK,
+                    today = today,
+                    settleDay = DayOfWeek.SATURDAY,
+                    currentWeek = com.naaledu.app.domain.model.WeekPeriod(Fixtures.SUN, Fixtures.SUN.plusDays(6)),
+                    summary = summary,
+                ),
+                language = AppLanguage.TAMIL,
+                onBackHome = {},
+                onSelectPeriod = {},
+                onOpenWorkerProfile = {},
+                onExportWeeklyPdf = { exportedWeek = it },
+            )
+        }
+
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText(str(R.string.pdf_export_button)))
+        assertTextNotClipped(str(R.string.pdf_export_title))
+        assertTextNotClipped(str(R.string.pdf_export_button))
+        val pdfBtn = compose.onNodeWithTag("summary_export_pdf_btn").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Summary PDF button height < 48dp", pxToDp(pdfBtn.boundsInRoot.height) >= 48f)
+        compose.onNodeWithTag("summary_export_pdf_btn").performClick()
+        compose.waitForIdle()
+        assertEquals(Fixtures.SUN, exportedWeek?.start)
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +82,7 @@ import com.naaledu.app.core.i18n.AppLanguage
 import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.core.i18n.RupeeFormatter
+import com.naaledu.app.domain.model.WeekPeriod
 import com.naaledu.app.ui.common.GroupSectionHeader
 import com.naaledu.app.ui.common.NaaleduTopBar
 import com.naaledu.app.ui.common.safeBottomPadding
@@ -92,6 +95,8 @@ fun WeeklyPayScreen(
     onBackHome: () -> Unit,
     onOpenMoneyForWorker: (String) -> Unit,
     onOpenConflictCheck: (LocalDate) -> Unit,
+    isExportingPdf: Boolean = false,
+    onExportPdf: (WeekPeriod) -> Unit = {},
     viewModel: WeeklyPayViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(initialWeekStartIso) {
@@ -114,6 +119,33 @@ fun WeeklyPayScreen(
                 title = stringResource(R.string.pay_title),
                 subtitle = DateFormatter.weekRange(uiState.week.start, uiState.week.end, language),
                 onBack = onBackHome,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            haptics.segmentTick()
+                            onExportPdf(uiState.week)
+                        },
+                        enabled = !isExportingPdf,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+                            .testTag("pay_export_pdf"),
+                    ) {
+                        if (isExportingPdf) {
+                            CircularProgressIndicator(
+                                color = NaaleduColors.PresentInk,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = NaaleduIcons.Share,
+                                contentDescription = stringResource(R.string.pdf_export_cd),
+                                tint = NaaleduColors.PresentInk,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->

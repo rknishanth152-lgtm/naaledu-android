@@ -20,7 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,11 +32,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,12 +67,15 @@ import com.naaledu.app.core.designsystem.StateBadge
 import com.naaledu.app.core.designsystem.WorkerAvatar
 import com.naaledu.app.core.designsystem.rememberFarmHaptics
 import com.naaledu.app.core.i18n.AppLanguage
+import com.naaledu.app.core.i18n.DateFormatter
 import com.naaledu.app.core.i18n.DayCountFormatter
 import com.naaledu.app.core.i18n.RupeeFormatter
 import com.naaledu.app.domain.engine.FarmSummary
 import com.naaledu.app.domain.engine.GroupSummary
 import com.naaledu.app.domain.engine.SummaryPeriod
+import com.naaledu.app.domain.engine.WeekPeriodCalculator
 import com.naaledu.app.domain.engine.WorkerCompleteSummary
+import com.naaledu.app.domain.model.WeekPeriod
 import com.naaledu.app.domain.model.WorkerStatus
 import com.naaledu.app.ui.common.GroupColorDot
 import com.naaledu.app.ui.common.NaaleduTopBar
@@ -77,6 +87,8 @@ fun FarmSummaryScreen(
     language: AppLanguage,
     onBackHome: () -> Unit,
     onOpenWorkerProfile: (workerId: String, periodName: String) -> Unit,
+    isExportingPdf: Boolean = false,
+    onExportWeeklyPdf: (WeekPeriod) -> Unit = {},
     viewModel: FarmSummaryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -88,20 +100,28 @@ fun FarmSummaryScreen(
         onOpenWorkerProfile = { workerId ->
             onOpenWorkerProfile(workerId, uiState.period.name)
         },
+        isExportingPdf = isExportingPdf,
+        onExportWeeklyPdf = onExportWeeklyPdf,
     )
 }
 
 @Composable
 internal fun FarmSummaryContent(
     uiState: FarmSummaryUiState,
-    @Suppress("UNUSED_PARAMETER") language: AppLanguage,
+    language: AppLanguage,
     onBackHome: () -> Unit,
     onSelectPeriod: (SummaryPeriod) -> Unit,
     onOpenWorkerProfile: (workerId: String) -> Unit,
+    isExportingPdf: Boolean = false,
+    onExportWeeklyPdf: (WeekPeriod) -> Unit = {},
 ) {
     val haptics = rememberFarmHaptics()
     val reduceMotion = LocalReducedMotion.current
     val summary = uiState.summary
+    var exportWeek by remember(uiState.activeFarmId, uiState.currentWeek) {
+        mutableStateOf(uiState.currentWeek)
+    }
+    val canAdvanceExportWeek = exportWeek.end.isBefore(uiState.currentWeek.end)
 
     val weekLabel = stringResource(R.string.summary_period_week)
     val monthLabel = stringResource(R.string.summary_period_month)
@@ -171,6 +191,30 @@ internal fun FarmSummaryContent(
                     cutPaise = summary.totalCutPaise,
                     advancePaise = summary.totalAdvancePaise,
                     reduceMotion = reduceMotion,
+                )
+            }
+
+            item(key = "weekly_pdf_card", contentType = "weekly_pdf_card") {
+                WeeklyRegisterPdfExportCard(
+                    selectedWeek = exportWeek,
+                    canGoNext = canAdvanceExportWeek,
+                    language = language,
+                    isExporting = isExportingPdf,
+                    onPrevWeek = {
+                        haptics.segmentTick()
+                        exportWeek = WeekPeriodCalculator.shift(exportWeek, -1L, uiState.settleDay)
+                    },
+                    onNextWeek = {
+                        if (canAdvanceExportWeek) {
+                            haptics.segmentTick()
+                            val shifted = WeekPeriodCalculator.shift(exportWeek, 1L, uiState.settleDay)
+                            exportWeek = if (shifted.end.isAfter(uiState.currentWeek.end)) uiState.currentWeek else shifted
+                        }
+                    },
+                    onExport = {
+                        haptics.confirm()
+                        onExportWeeklyPdf(exportWeek)
+                    },
                 )
             }
 
@@ -244,6 +288,152 @@ internal fun FarmSummaryContent(
                         modifier = Modifier.animateItem(
                             placementSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ItemPlacementSpring),
                         ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyRegisterPdfExportCard(
+    selectedWeek: WeekPeriod,
+    canGoNext: Boolean,
+    language: AppLanguage,
+    isExporting: Boolean,
+    onPrevWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    onExport: () -> Unit,
+) {
+    Surface(
+        color = NaaleduColors.CardSurface,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, NaaleduColors.PresentInk.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(NaaleduShape.Segment)
+                        .background(NaaleduColors.PresentSurface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = NaaleduIcons.Book,
+                        contentDescription = null,
+                        tint = NaaleduColors.PresentInk,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.pdf_export_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = NaaleduColors.InkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.pdf_export_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NaaleduColors.InkSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // Subtle week picker row (< 13 Dec – 19 Dec >)
+            Surface(
+                color = NaaleduColors.PaperSubtle,
+                shape = NaaleduShape.Segment,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = onPrevWeek,
+                        enabled = !isExporting,
+                        modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = NaaleduIcons.ChevronLeft,
+                            contentDescription = stringResource(R.string.pay_prev_week),
+                            tint = NaaleduColors.InkPrimary,
+                        )
+                    }
+                    Text(
+                        text = DateFormatter.weekRange(selectedWeek.start, selectedWeek.end, language),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = NaaleduColors.InkPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = onNextWeek,
+                        enabled = canGoNext && !isExporting,
+                        modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = NaaleduIcons.ChevronRight,
+                            contentDescription = stringResource(R.string.pay_next_week),
+                            tint = if (canGoNext) NaaleduColors.InkPrimary else NaaleduColors.BorderHairline,
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = onExport,
+                enabled = !isExporting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = MinTouchTarget)
+                    .testTag("summary_export_pdf_btn"),
+                shape = NaaleduShape.Key,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NaaleduColors.PresentInk,
+                    contentColor = NaaleduColors.CardSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                if (isExporting) {
+                    CircularProgressIndicator(
+                        color = NaaleduColors.CardSurface,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.pdf_export_loading),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                } else {
+                    Icon(
+                        imageVector = NaaleduIcons.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.pdf_export_button),
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             }

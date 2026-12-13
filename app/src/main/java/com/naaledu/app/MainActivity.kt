@@ -26,7 +26,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -89,6 +93,8 @@ class MainActivity : ComponentActivity() {
             val language by appViewModel.language.collectAsStateWithLifecycle()
             val session by appViewModel.session.collectAsStateWithLifecycle()
             val activeUndo by appViewModel.activeUndo.collectAsStateWithLifecycle()
+            val isExportingPdf by appViewModel.isExportingPdf.collectAsStateWithLifecycle()
+            val pdfExportErrorRes by appViewModel.pdfExportErrorRes.collectAsStateWithLifecycle()
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appViewModel.onAppResumed() }
 
             // Back stack is hoisted ABOVE NaaleduLocaleProvider so EN | தமிழ் switches keep it intact.
@@ -129,11 +135,27 @@ class MainActivity : ComponentActivity() {
 
             NaaleduLocaleProvider(language = language) {
                 NaaleduTheme(isTamil = language == AppLanguage.TAMIL) {
+                    val pdfShareTitle = stringResource(R.string.pdf_share_chooser)
                     val haptics = rememberFarmHaptics()
                     val reduceMotion = LocalReducedMotion.current
                     val density = LocalDensity.current
                     val enterOffsetPx = remember(density) { with(density) { 28.dp.roundToPx() } }
                     val exitOffsetPx = remember(density) { with(density) { 16.dp.roundToPx() } }
+
+                    fun exportAndShareWeeklyPdf(week: com.naaledu.app.domain.model.WeekPeriod) {
+                        appViewModel.exportWeeklyPdf(week = week, language = language) { pdfFile ->
+                            runCatching {
+                                val intent = appViewModel.createPdfShareChooserIntent(
+                                    context = this@MainActivity,
+                                    pdfFile = pdfFile,
+                                    shareTitle = pdfShareTitle,
+                                )
+                                startActivity(intent)
+                            }.onFailure {
+                                appViewModel.showPdfExportError()
+                            }
+                        }
+                    }
 
                     // Draw-phase 160ms fade-through on EN | தமிழ் switch without recreating Activity,
                     // NavDisplay, or route ViewModels (keeps attendance drafts & back stack intact).
@@ -306,6 +328,8 @@ class MainActivity : ComponentActivity() {
                                                         ),
                                                     )
                                                 },
+                                                isExportingPdf = isExportingPdf,
+                                                onExportPdf = ::exportAndShareWeeklyPdf,
                                             )
                                         }
 
@@ -317,6 +341,8 @@ class MainActivity : ComponentActivity() {
                                                 onOpenWeeklyPay = { weekStart ->
                                                     pushRoute(NaaleduRoute.WeeklyPay(initialWeekStartIso = weekStart.toString()))
                                                 },
+                                                isExportingPdf = isExportingPdf,
+                                                onExportPdf = ::exportAndShareWeeklyPdf,
                                             )
                                         }
 
@@ -351,6 +377,8 @@ class MainActivity : ComponentActivity() {
                                                         ),
                                                     )
                                                 },
+                                                isExportingPdf = isExportingPdf,
+                                                onExportWeeklyPdf = ::exportAndShareWeeklyPdf,
                                             )
                                         }
 
@@ -402,6 +430,32 @@ class MainActivity : ComponentActivity() {
                                     onTimeout = { appViewModel.dismissUndo(event.id) },
                                 )
                             }
+                        }
+
+                        pdfExportErrorRes?.let { errorRes ->
+                            AlertDialog(
+                                onDismissRequest = appViewModel::dismissPdfExportError,
+                                containerColor = NaaleduColors.CardSurface,
+                                title = {
+                                    Text(
+                                        text = stringResource(R.string.pdf_export_title),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = NaaleduColors.InkPrimary,
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(errorRes),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = NaaleduColors.InkSecondary,
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = appViewModel::dismissPdfExportError) {
+                                        Text(stringResource(R.string.common_close))
+                                    }
+                                },
+                            )
                         }
                     }
                 }
