@@ -542,12 +542,10 @@ private fun FarmSummaryHeroCard(
                 )
             }
 
+            LedgerRule()
+
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(NaaleduShape.Tag)
-                    .background(NaaleduColors.PaperSubtle)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -799,7 +797,7 @@ private fun WorkerSummaryRow(
                 ) {
                     GroupColorDot(color = summary.groupColor, modifier = Modifier.size(10.dp))
                     Text(
-                        text = "$groupLabel · $daysLabel",
+                        text = "$groupLabel, $daysLabel",
                         style = MaterialTheme.typography.bodySmall,
                         color = NaaleduColors.InkSecondary,
                         maxLines = 2,

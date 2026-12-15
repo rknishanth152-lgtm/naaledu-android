@@ -943,8 +943,6 @@ private fun WeekSoFarBottomStrip(
                 ),
             ) {
                 Text(stringResource(R.string.common_see), style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(4.dp))
-                Icon(NaaleduIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
     }

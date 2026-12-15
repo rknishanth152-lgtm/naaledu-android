@@ -611,7 +611,7 @@ private fun WorkerProfileHeaderCard(
                     ) {
                         GroupColorDot(color = summary.groupColor, modifier = Modifier.size(12.dp))
                         Text(
-                            text = "$groupLabel · " + stringResource(
+                            text = "$groupLabel, " + stringResource(
                                 if (worker.gender == Gender.MAN) R.string.gender_man else R.string.gender_woman,
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -647,13 +647,10 @@ private fun WorkerProfileHeaderCard(
                 }
             }
 
-            // First worked & last worked strip
+            // First worked & last worked inline ledger metadata (hairline-separated, no nested box)
+            LedgerRule()
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(NaaleduShape.Tag)
-                    .background(NaaleduColors.PaperSubtle)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val first = summary.allTimeFirstWorkedDate
@@ -1162,7 +1159,7 @@ private fun MoneyAndPayTab(
                             val noteText = buildList {
                                 entry.reason?.let { add(stringResource(DateFormatter.reasonRes(it))) }
                                 entry.note?.takeIf { it.isNotBlank() }?.let { add(it) }
-                            }.joinToString(" · ")
+                            }.joinToString(" — ")
                             if (noteText.isNotEmpty()) {
                                 Text(
                                     text = noteText,

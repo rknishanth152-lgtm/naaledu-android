@@ -1435,4 +1435,41 @@ class NaaleduA11yUiTest {
         compose.waitForIdle()
         assertEquals(Fixtures.SUN, exportedWeek?.start)
     }
+
+    @Test
+    fun dailyAttendanceRollCall_wideTamilInitialsFitInside44dpAvatarWithoutClipping() {
+        val wideInitialWorkers = listOf(
+            Worker("w-ko", Fixtures.FARM, "கோட்டை விஜயா", Gender.WOMAN, Fixtures.PUDUR, dailyWagePaise = 40_000L),
+            Worker("w-kau", Fixtures.FARM, "கௌதம்", Gender.MAN, Fixtures.PUDUR, dailyWagePaise = 50_000L),
+        )
+        val fakeSession = FakeSessionSource(
+            session().state.value.copy(
+                workers = wideInitialWorkers,
+                attendanceWindow = emptyList(),
+            ),
+        )
+        val vm = DailyAttendanceViewModel(fakeSession, FakeAttendanceRepository(), UndoManager())
+        setTamilContent {
+            DailyAttendanceScreen(
+                language = AppLanguage.TAMIL,
+                initialDateIso = null,
+                startAtCheckStep = false,
+                onBackHome = {},
+                onOpenWeekRegister = {},
+                onOpenWeeklyPay = {},
+                viewModel = vm,
+            )
+        }
+
+        listOf("கோ", "கௌ").forEach { initial ->
+            val node = compose.onNodeWithText(initial).assertIsDisplayed().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            if (layouts.isNotEmpty()) {
+                assertEquals("Initial '$initial' must fit on 1 line", 1, layouts.first().lineCount)
+                assertFalse("Initial '$initial' must not clip horizontally", layouts.first().hasVisualOverflow)
+            }
+        }
+        assertAllClickablesMeetTouchTarget("Daily Attendance Unified Sheet (Wide Tamil Initials)")
+    }
 }

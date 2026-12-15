@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import java.io.File
 import java.text.BreakIterator
@@ -176,21 +179,39 @@ fun WorkerAvatar(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
+            val maxInitialSp = when {
+                compactSquare -> 17.sp
+                square && size >= 64.dp -> 28.sp
+                else -> 21.sp
+            }
+            val minInitialSp = when {
+                compactSquare -> 7.sp
+                square && size >= 64.dp -> 11.sp
+                else -> 9.sp
+            }
+            val initialColor = if (square) groupColor else NaaleduColors.CardSurface
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (square) groupColor.copy(alpha = 0.12f) else groupColor),
+                    .background(if (square) groupColor.copy(alpha = 0.12f) else groupColor)
+                    .padding(horizontal = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                // Auto-size keeps wide Tamil compound initials (e.g. கோ, கௌ) centered with zero clipping.
+                BasicText(
                     text = initial,
-                    color = if (square) groupColor else NaaleduColors.CardSurface,
-                    style = when {
-                        compactSquare -> MaterialTheme.typography.titleMedium
-                        square && size >= 64.dp -> MaterialTheme.typography.headlineLarge
-                        else -> MaterialTheme.typography.titleLarge
-                    },
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = initialColor,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = minInitialSp,
+                        maxFontSize = maxInitialSp,
+                        stepSize = 0.5.sp,
+                    ),
                 )
             }
         }

@@ -26,7 +26,7 @@ import javax.inject.Singleton
 /**
  * Money entries (append-only, soft-delete `deleted = true`, 1h duplicate guard, NEVER `runTransaction()`)
  * and Settlements (deterministic ID `{weekStart}_{weekEnd}_{workerId}`, online `runTransaction` +
- * offline `WriteBatch` fallback + atomic `workerLocks/{workerId}`, Owner-only Un-mark Paid voiding).
+ * offline `WriteBatch` fallback + atomic `workerLocks/{workerId}`, Un-mark Paid voiding for farm members).
  */
 @Singleton
 class MoneyAndSettlementRepositoryImpl @Inject constructor(
@@ -193,7 +193,7 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
         val docRef = if (entry.id.isBlank()) col.document() else col.document(entry.id)
         val withId = entry.copy(id = docRef.id, deleted = false)
         // Never use runTransaction() for money entries so offline writes queue seamlessly.
-        docRef.set(FirestoreMappers.moneyEntryToMap(withId)).awaitResult()
+        docRef.set(FirestoreMappers.moneyEntryToMap(withId)).awaitIfOnline(firestoreConfig.isOnline())
         withId
     }
 
@@ -214,7 +214,7 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
                 .collection("moneyEntries")
                 .document(entryId)
                 .update("deleted", true)
-                .awaitResult()
+                .awaitIfOnline(firestoreConfig.isOnline())
         }
 
     override fun findPossibleDuplicate(
@@ -279,7 +279,8 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
             }
         }
 
-        // Offline WriteBatch fallback
+        // Offline WriteBatch fallback (do not block on server ack while unreachable/offline;
+        // Cloud Firestore persistence writes immediately to local cache and syncs on reconnect).
         val validated = SettlementStateMachine.markPaid(existingCached, settlement, hasOpenConflict)
         val newLockEntries = periodDays.associate { it.toString() to validated.id }
         val batch = firestore.batch()
@@ -294,7 +295,7 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
             ),
             SetOptions.merge(),
         )
-        batch.commit().awaitResult()
+        batch.commit()
         validated
     }
 
@@ -355,7 +356,7 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
             }
         }
 
-        // Offline WriteBatch fallback
+        // Offline WriteBatch fallback (queued immediately in persistent cache without hanging)
         val deletes = periodDays.associate { it.toString() to FieldValue.delete() }
         val batch = firestore.batch()
         batch.update(settlementRef, "status", voided.status.name)
@@ -369,7 +370,7 @@ class MoneyAndSettlementRepositoryImpl @Inject constructor(
             ),
             SetOptions.merge(),
         )
-        batch.commit().awaitResult()
+        batch.commit()
         voided
     }
 

@@ -391,7 +391,7 @@ class FarmRepositoryImpl @Inject constructor(
             firestore.collection("farms")
                 .document(farmId)
                 .update("lastClosedWeekEnd", closedEnd.toString())
-                .awaitResult()
+                .awaitIfOnline(firestoreConfig.isOnline())
         }
 
     override suspend fun addGroup(
@@ -411,7 +411,7 @@ class FarmRepositoryImpl @Inject constructor(
 
         val groupRef = firestore.collection("farms").document(farmId).collection("groups").document()
         val group = Group(id = groupRef.id, farmId = farmId, name = cleanName, color = color, active = true)
-        groupRef.set(FirestoreMappers.groupToMap(group)).awaitResult()
+        groupRef.set(FirestoreMappers.groupToMap(group)).awaitIfOnline(firestoreConfig.isOnline())
         group
     }
 
@@ -434,7 +434,7 @@ class FarmRepositoryImpl @Inject constructor(
 
         firestore.collection("farms").document(farmId).collection("groups").document(groupId)
             .update(mapOf("name" to cleanName, "color" to color.name))
-            .awaitResult()
+            .awaitIfOnline(firestoreConfig.isOnline())
     }
 
     override suspend fun deleteGroup(
@@ -459,8 +459,9 @@ class FarmRepositoryImpl @Inject constructor(
         val farmRef = firestore.collection("farms").document(farmId)
         val groupRef = farmRef.collection("groups").document(groupId)
         val distinctIds = workerIdsInGroup.distinct()
+        val isOnline = firestoreConfig.isOnline()
         if (distinctIds.isEmpty()) {
-            groupRef.update("active", false).awaitResult()
+            groupRef.update("active", false).awaitIfOnline(isOnline)
         } else {
             // Chunk to <= 8 workers per WriteBatch to stay well under Firestore's 20-read rule cap.
             val chunks = distinctIds.chunked(MAX_WORKERS_PER_BATCH)
@@ -472,7 +473,7 @@ class FarmRepositoryImpl @Inject constructor(
                 chunk.forEach { workerId ->
                     batch.update(farmRef.collection("workers").document(workerId), "groupId", null)
                 }
-                batch.commit().awaitResult()
+                batch.commit().awaitIfOnline(isOnline)
             }
         }
     }
@@ -548,7 +549,7 @@ class FarmRepositoryImpl @Inject constructor(
             batch.set(historyRef, FirestoreMappers.workerGroupHistoryToMap(farmId, history))
         }
         batch.set(wageRef, FirestoreMappers.workerWageHistoryToMap(wage))
-        batch.commit().awaitResult()
+        batch.commit().awaitIfOnline(firestoreConfig.isOnline())
         worker
     }
 
@@ -600,7 +601,7 @@ class FarmRepositoryImpl @Inject constructor(
             )
             batch.set(historyRef, FirestoreMappers.workerGroupHistoryToMap(farmId, history))
         }
-        batch.commit().awaitResult()
+        batch.commit().awaitIfOnline(firestoreConfig.isOnline())
     }
 
     override suspend fun assignWorkersToGroup(
@@ -626,13 +627,14 @@ class FarmRepositoryImpl @Inject constructor(
         }
 
         val workersCol = firestore.collection("farms").document(farmId).collection("workers")
+        val isOnline = firestoreConfig.isOnline()
         // Chunk to <= 8 workers per WriteBatch so multi-worker batches stay well under Firestore's 20-read rule cap.
         distinctIds.chunked(MAX_WORKERS_PER_BATCH).forEach { chunk ->
             val batch = firestore.batch()
             chunk.forEach { workerId ->
                 batch.update(workersCol.document(workerId), "groupId", cleanGroupId)
             }
-            batch.commit().awaitResult()
+            batch.commit().awaitIfOnline(isOnline)
         }
     }
 
@@ -657,7 +659,7 @@ class FarmRepositoryImpl @Inject constructor(
             .collection("workers")
             .document(workerId)
             .update("groupId", null)
-            .awaitResult()
+            .awaitIfOnline(firestoreConfig.isOnline())
     }
 
     override suspend fun setWorkerDailyWage(
@@ -721,7 +723,7 @@ class FarmRepositoryImpl @Inject constructor(
             )
         }
         batch.set(farmRef.collection("workerWageHistory").document(wage.id), FirestoreMappers.workerWageHistoryToMap(wage))
-        batch.commit().awaitResult()
+        batch.commit().awaitIfOnline(firestoreConfig.isOnline())
     }
 
     override suspend fun setWorkerStatus(
@@ -740,7 +742,7 @@ class FarmRepositoryImpl @Inject constructor(
             .collection("workers")
             .document(workerId)
             .update("status", status.name)
-            .awaitResult()
+            .awaitIfOnline(firestoreConfig.isOnline())
     }
 
     override suspend fun hasWorkerHistory(
@@ -839,7 +841,7 @@ class FarmRepositoryImpl @Inject constructor(
                 "status" to WorkerStatus.NOT_COMING.name,
                 "groupId" to null,
             ),
-        ).awaitResult()
+        ).awaitIfOnline(firestoreConfig.isOnline())
         WorkerDeleteOutcome.SOFT_DELETED
     }
 

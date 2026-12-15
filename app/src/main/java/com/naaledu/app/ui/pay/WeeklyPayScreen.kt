@@ -54,8 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -567,28 +565,27 @@ private fun WeeklyPayWorkerCard(
     onUnmarkPaid: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Three unmistakable looks: Unpaid (white, blue spine), Conflict-blocked (orange edge + spine),
-    // Paid/Locked (receded paper, green spine + lock). Smooth Effect transitions on state change.
-    val spine by animateColorAsState(
-        targetValue = when {
-            item.hasOpenConflict -> NaaleduColors.WarningInk
-            item.isPaid -> NaaleduColors.PresentInk
-            else -> NaaleduColors.AdvanceInk
-        },
-        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
-        label = "pay_card_spine",
-    )
+    // Three unmistakable ledger looks without colored left border strips:
+    // Unpaid (warm white), Conflict-blocked (soft warning tint + border), Paid/Locked (quiet paper + subtle green border + badge).
     val cardColor by animateColorAsState(
-        targetValue = if (item.isPaid) NaaleduColors.PaperSubtle else NaaleduColors.CardSurface,
+        targetValue = when {
+            item.hasOpenConflict -> NaaleduColors.WarningSurface
+            item.isPaid -> NaaleduColors.PaperSubtle
+            else -> NaaleduColors.CardSurface
+        },
         animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
         label = "pay_card_bg",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (item.hasOpenConflict) NaaleduColors.WarningInk else NaaleduColors.BorderHairline,
+        targetValue = when {
+            item.hasOpenConflict -> NaaleduColors.WarningInk
+            item.isPaid -> NaaleduColors.PresentInk.copy(alpha = 0.30f)
+            else -> NaaleduColors.BorderHairline
+        },
         animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffect),
         label = "pay_card_border",
     )
-    val border = BorderStroke(if (item.isPaid) 1.dp else 1.5.dp, borderColor)
+    val border = BorderStroke(if (item.hasOpenConflict) 1.5.dp else 1.dp, borderColor)
 
     Surface(
         modifier = modifier
@@ -598,15 +595,7 @@ private fun WeeklyPayWorkerCard(
         color = cardColor,
         border = border,
     ) {
-      // Spine is drawn, not measured: IntrinsicSize.Min under-reported the wrapping FlowRow and
-      // clipped the "to pay" amount at the bottom of the card.
-      Row(
-          modifier = Modifier.drawBehind {
-              drawRect(spine, size = Size(6.dp.toPx(), size.height))
-          },
-      ) {
-        Spacer(Modifier.width(6.dp))
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             // Card summary header — tap to expand/collapse
             Row(
                 modifier = Modifier
@@ -960,7 +949,6 @@ private fun WeeklyPayWorkerCard(
                 }
             }
         }
-      }
     }
 }
 

@@ -409,14 +409,14 @@ class WorkersGroupsViewModel @Inject constructor(
                         ).fold(
                             onSuccess = { _uiState.update { it.copy(isBusy = false) } },
                             onFailure = { err ->
-                                val res = if (err is PhotoTooLargeException) R.string.error_photo_too_large else R.string.error_generic
-                                _uiState.update { it.copy(isBusy = false, messageRes = res) }
+                                debugLogError("updateWorkerPhoto.upload", err)
+                                _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
                             },
                         )
                     },
                     onFailure = { err ->
-                        val res = if (err is PhotoTooLargeException) R.string.error_photo_too_large else R.string.error_generic
-                        _uiState.update { it.copy(isBusy = false, messageRes = res) }
+                        debugLogError("updateWorkerPhoto.compress", err)
+                        _uiState.update { it.copy(isBusy = false, messageRes = errorResFor(err)) }
                     },
                 )
             } finally {
@@ -465,8 +465,9 @@ class WorkersGroupsViewModel @Inject constructor(
         val next = if (worker.status == WorkerStatus.ACTIVE) WorkerStatus.NOT_COMING else WorkerStatus.ACTIVE
         viewModelScope.launch {
             try {
-                farmRepository.setWorkerStatus(farmId, worker.id, next).onFailure {
-                    _uiState.update { it.copy(messageRes = R.string.error_generic) }
+                farmRepository.setWorkerStatus(farmId, worker.id, next).onFailure { err ->
+                    debugLogError("toggleWorkerStatus", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
                 }
             } finally {
                 mutationInFlight.set(false)
@@ -632,7 +633,7 @@ class WorkersGroupsViewModel @Inject constructor(
         }
     }
 
-    // ---- Groups CRUD (Owner-only) ----
+    // ---- Groups CRUD (create/edit: any farm member; archive/delete: Owner-only) ----
 
     fun addGroup(name: String, color: GroupColor) {
         val session = sessionSource.state.value
@@ -740,9 +741,10 @@ class WorkersGroupsViewModel @Inject constructor(
                             )
                         }
                     },
-                    onFailure = {
+                    onFailure = { err ->
+                        debugLogError("generateInvite", err)
                         _uiState.update {
-                            it.copy(isGeneratingInvite = false, messageRes = R.string.error_generic)
+                            it.copy(isGeneratingInvite = false, messageRes = errorResFor(err))
                         }
                     },
                 )
@@ -767,8 +769,8 @@ class WorkersGroupsViewModel @Inject constructor(
                     targetUid = targetUid,
                     actorRole = session.currentRole,
                 ).onFailure { err ->
-                    val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                    _uiState.update { it.copy(messageRes = res) }
+                    debugLogError("removeMember", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err)) }
                 }
             } finally {
                 mutationInFlight.set(false)

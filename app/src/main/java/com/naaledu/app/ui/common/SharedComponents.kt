@@ -357,12 +357,9 @@ fun GroupSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .width(6.dp)
-                .height(20.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(NaaleduColors.groupOrNeutral(groupColor)),
+        GroupColorDot(
+            color = groupColor,
+            modifier = Modifier.size(12.dp),
         )
         Text(
             text = if (count != null) "$label ($count)" else label,

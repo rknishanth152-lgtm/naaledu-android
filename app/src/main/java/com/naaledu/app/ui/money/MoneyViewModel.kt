@@ -1,8 +1,11 @@
 package com.naaledu.app.ui.money
 
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.naaledu.app.BuildConfig
 import com.naaledu.app.R
 import com.naaledu.app.core.i18n.RupeeFormatter
 import com.naaledu.app.data.FarmSessionSource
@@ -268,8 +271,9 @@ class MoneyViewModel @Inject constructor(
                     onSuccess = {
                         _uiState.update { it.copy(isSaving = false) }
                     },
-                    onFailure = {
-                        _uiState.update { it.copy(isSaving = false, errorRes = R.string.error_generic) }
+                    onFailure = { err ->
+                        debugLog("confirmDeleteEntry", err)
+                        _uiState.update { it.copy(isSaving = false, errorRes = errorResFor(err)) }
                     },
                 )
             } finally {
@@ -380,8 +384,9 @@ class MoneyViewModel @Inject constructor(
                         }
                         onSaved()
                     },
-                    onFailure = {
-                        _uiState.update { it.copy(isSaving = false, errorRes = R.string.error_generic) }
+                    onFailure = { err ->
+                        debugLog("performSave", err)
+                        _uiState.update { it.copy(isSaving = false, errorRes = errorResFor(err)) }
                     },
                 )
             } finally {
@@ -480,6 +485,25 @@ class MoneyViewModel @Inject constructor(
                 recentWeekEntries = recentWeekEntries,
                 lockedDates = lockedDates,
             )
+        }
+    }
+
+    @StringRes
+    private fun errorResFor(err: Throwable): Int = when (err) {
+        is IllegalArgumentException -> R.string.error_invalid_input
+        is FirebaseFirestoreException -> when (err.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> R.string.error_permission_denied
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> R.string.error_network_retry
+            FirebaseFirestoreException.Code.INVALID_ARGUMENT -> R.string.error_invalid_input
+            else -> R.string.error_generic
+        }
+        else -> R.string.error_generic
+    }
+
+    private fun debugLog(action: String, err: Throwable) {
+        if (BuildConfig.DEBUG) {
+            Log.e("NaaleduMoney", "$action failed: ${err.javaClass.simpleName}: ${err.message}", err)
         }
     }
 

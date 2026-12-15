@@ -29,12 +29,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -321,19 +324,21 @@ private fun AttendanceStep1Content(
             top = contentPadding.calculateTopPadding() + 12.dp,
             bottom = safeBottomPadding(contentPadding, extra = 24.dp),
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         // Thumb-friendly 3-day date switcher (< Sun 13 Dec | Mon 14 Dec | Tue 15 Dec >)
         item(key = "date_bar", contentType = "header") {
-            DateSelectorBar(
-                selectedDate = uiState.selectedDate,
-                today = uiState.today,
-                canGoNext = uiState.canGoNextDay,
-                language = language,
-                onPrevDay = onPrevDay,
-                onNextDay = onNextDay,
-                onSelectDate = onSelectDate,
-            )
+            Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                DateSelectorBar(
+                    selectedDate = uiState.selectedDate,
+                    today = uiState.today,
+                    canGoNext = uiState.canGoNextDay,
+                    language = language,
+                    onPrevDay = onPrevDay,
+                    onNextDay = onNextDay,
+                    onSelectDate = onSelectDate,
+                )
+            }
         }
 
         // Shortcut buttons: "Same as [last working day]" + "Everyone came"
@@ -341,6 +346,7 @@ private fun AttendanceStep1Content(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 12.dp)
                     .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -406,6 +412,7 @@ private fun AttendanceStep1Content(
                         color = NaaleduColors.WarningSurface,
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, NaaleduColors.WarningInk),
+                        modifier = Modifier.padding(bottom = 10.dp),
                     ) {
                         Text(
                             text = stringResource(res),
@@ -439,7 +446,7 @@ private fun AttendanceStep1Content(
                 }
             }
         } else if (uiState.hasGroups) {
-            uiState.sections.forEach { section ->
+            uiState.sections.forEachIndexed { sectionIndex, section ->
                 item(
                     key = "att_grp_${section.groupId ?: "ungrouped"}",
                     contentType = "group_header",
@@ -448,16 +455,21 @@ private fun AttendanceStep1Content(
                         groupName = section.groupName,
                         groupColor = section.groupColor,
                         trailingBadge = "${section.markedCount} / ${section.totalCount}",
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(
+                            top = if (sectionIndex == 0) 2.dp else 14.dp,
+                            bottom = 6.dp,
+                        ),
                     )
                 }
-                items(
+                itemsIndexed(
                     items = section.tiles,
-                    key = { it.worker.id },
-                    contentType = { "worker_roll_row" },
-                ) { tile ->
+                    key = { _, it -> it.worker.id },
+                    contentType = { _, _ -> "worker_roll_row" },
+                ) { idx, tile ->
                     AttendanceRollCallRow(
                         tile = tile,
+                        isFirst = idx == 0,
+                        isLast = idx == section.tiles.lastIndex,
                         reduceMotion = reduceMotion,
                         onToggleMark = { targetMark -> onToggleMark(tile.worker.id, targetMark) },
                         modifier = Modifier.animateItem(
@@ -467,13 +479,15 @@ private fun AttendanceStep1Content(
                 }
             }
         } else {
-            items(
+            itemsIndexed(
                 items = uiState.tiles,
-                key = { it.worker.id },
-                contentType = { "worker_roll_row" },
-            ) { tile ->
+                key = { _, it -> it.worker.id },
+                contentType = { _, _ -> "worker_roll_row" },
+            ) { idx, tile ->
                 AttendanceRollCallRow(
                     tile = tile,
+                    isFirst = idx == 0,
+                    isLast = idx == uiState.tiles.lastIndex,
                     reduceMotion = reduceMotion,
                     onToggleMark = { targetMark -> onToggleMark(tile.worker.id, targetMark) },
                     modifier = Modifier.animateItem(
@@ -679,6 +693,8 @@ private fun DateSelectorBar(
 @Composable
 private fun AttendanceRollCallRow(
     tile: AttendanceWorkerTile,
+    isFirst: Boolean,
+    isLast: Boolean,
     reduceMotion: Boolean,
     onToggleMark: (AttendanceMark) -> Unit,
     modifier: Modifier = Modifier,
@@ -709,60 +725,88 @@ private fun AttendanceRollCallRow(
         animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
         label = "roll_row_bg",
     )
-    val rowBorder by animateColorAsState(
-        targetValue = when {
-            tile.hasConflict -> NaaleduColors.WarningInk.copy(alpha = 0.65f)
-            tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentInk.copy(alpha = 0.45f)
-            tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfFill.copy(alpha = 0.5f)
-            else -> NaaleduColors.BorderHairline
-        },
-        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
-        label = "roll_row_border",
-    )
-    val spineColor by animateColorAsState(
-        targetValue = when {
-            tile.hasConflict -> NaaleduColors.WarningInk
-            tile.mark == AttendanceMark.PRESENT -> NaaleduColors.PresentInk
-            tile.mark == AttendanceMark.HALF -> NaaleduColors.HalfFill
-            else -> Color.Transparent
-        },
-        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
-        label = "roll_row_spine",
-    )
     val statusInk by animateColorAsState(
         targetValue = if (tile.isLocked) NaaleduColors.AbsentInk else state.ink,
         animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
         label = "roll_row_status_ink",
     )
+    val rowShape = remember(isFirst, isLast) {
+        when {
+            isFirst && isLast -> RoundedCornerShape(16.dp)
+            isFirst -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            isLast -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+            else -> RectangleShape
+        }
+    }
+    val sheetBorderColor = NaaleduColors.BorderHairline
+    val rowDividerColor = NaaleduColors.BorderHairline.copy(alpha = 0.7f)
 
+    // Unified ruled ledger sheet row (virtualized per worker, soft full-row semantic wash, no colored left stripe)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
             .testTag("att_row_${tile.worker.id}")
-            .clip(NaaleduShape.Key)
+            .clip(rowShape)
             .drawBehind {
-                val r = 14.dp.toPx()
-                drawRoundRect(color = rowBg, cornerRadius = CornerRadius(r, r))
-                if (spineColor.alpha > 0f) {
-                    drawRect(
-                        color = spineColor,
-                        topLeft = Offset.Zero,
-                        size = Size(5.dp.toPx(), size.height),
+                drawRect(color = rowBg)
+                val stroke = 1.dp.toPx()
+                val half = stroke / 2f
+                val w = size.width
+                val h = size.height
+                val r = (16.dp.toPx() - half).coerceAtLeast(0f)
+
+                if (!isFirst) {
+                    val inset = 12.dp.toPx()
+                    drawLine(
+                        color = rowDividerColor,
+                        start = Offset(inset, half),
+                        end = Offset(w - inset, half),
+                        strokeWidth = stroke,
                     )
                 }
-                val strokePx = (if (marked || tile.hasConflict) 1.5.dp else 1.dp).toPx()
-                drawRoundRect(
-                    color = rowBorder,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = CornerRadius((r - strokePx / 2f).coerceAtLeast(0f)),
-                    style = Stroke(width = strokePx),
-                )
+
+                when {
+                    isFirst && isLast -> {
+                        drawRoundRect(
+                            color = sheetBorderColor,
+                            topLeft = Offset(half, half),
+                            size = Size(w - stroke, h - stroke),
+                            cornerRadius = CornerRadius(r, r),
+                            style = Stroke(width = stroke),
+                        )
+                    }
+                    isFirst -> {
+                        val path = Path().apply {
+                            moveTo(half, h)
+                            lineTo(half, half + r)
+                            arcTo(Rect(half, half, half + 2f * r, half + 2f * r), 180f, 90f, false)
+                            lineTo(w - half - r, half)
+                            arcTo(Rect(w - half - 2f * r, half, w - half, half + 2f * r), 270f, 90f, false)
+                            lineTo(w - half, h)
+                        }
+                        drawPath(path = path, color = sheetBorderColor, style = Stroke(width = stroke))
+                    }
+                    isLast -> {
+                        val path = Path().apply {
+                            moveTo(half, 0f)
+                            lineTo(half, h - half - r)
+                            arcTo(Rect(half, h - half - 2f * r, half + 2f * r, h - half), 180f, -90f, false)
+                            lineTo(w - half - r, h - half)
+                            arcTo(Rect(w - half - 2f * r, h - half - 2f * r, w - half, h - half), 90f, -90f, false)
+                            lineTo(w - half, 0f)
+                        }
+                        drawPath(path = path, color = sheetBorderColor, style = Stroke(width = stroke))
+                    }
+                    else -> {
+                        drawLine(sheetBorderColor, Offset(half, 0f), Offset(half, h), stroke)
+                        drawLine(sheetBorderColor, Offset(w - half, 0f), Offset(w - half, h), stroke)
+                    }
+                }
             }
-            .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         WorkerAvatar(
             name = tile.worker.name,

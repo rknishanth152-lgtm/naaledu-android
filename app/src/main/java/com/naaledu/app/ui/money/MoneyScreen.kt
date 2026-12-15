@@ -170,7 +170,7 @@ fun MoneyScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // Ride above the number keyboard so "Add extra · ₹250" stays tappable
+                            // Ride above the number keyboard so "Add extra ₹250" stays tappable
                             // while typing (it used to sit hidden behind the IME).
                             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             .padding(16.dp),
@@ -644,7 +644,7 @@ fun MoneyScreen(
                                         val desc = buildList {
                                             entry.reason?.let { add(stringResource(DateFormatter.reasonRes(it))) }
                                             entry.note?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                        }.joinToString(" · ")
+                                        }.joinToString(" — ")
                                         if (desc.isNotEmpty()) {
                                             Text(
                                                 text = desc,

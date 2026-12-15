@@ -1036,3 +1036,343 @@ describe('28-worker past-date attendance batch regression (zero workerLocks, zer
     );
   });
 });
+
+// =================================================================== 12. Full End-to-End Owner & Member CRUD Regression
+
+describe('Full End-to-End Core Workflow Regression (Owner & Family Member)', () => {
+  const ACTORS = [
+    { label: 'Owner (Son)', uid: SON, db: () => son(), isOwner: true },
+    { label: 'Family Member (Amma)', uid: AMMA, db: () => amma(), isOwner: false },
+  ];
+
+  function chunkIds(ids, size) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+    return out;
+  }
+
+  for (const actor of ACTORS) {
+    describe(`As ${actor.label}`, () => {
+      it('adds new worker WITH group + wageHistory + groupHistory + <=64KB photo', async () => {
+        const db = actor.db();
+        const wid = `w_grp_${actor.uid}`;
+        const whId = wageHistoryId(wid, OPEN_DATE, T0 + 100);
+        const b = writeBatch(db);
+        b.set(doc(db, farmPath(FARM_A, 'workers', wid)), workerDoc(FARM_A, wid, 55000, GROUP));
+        b.set(doc(db, farmPath(FARM_A, 'workerWageHistory', whId)), wageHistoryDoc(FARM_A, wid, 55000, OPEN_DATE, T0 + 100));
+        b.set(doc(db, farmPath(FARM_A, 'workerGroupHistory', `gh_${wid}`)), {
+          farmId: FARM_A, workerId: wid, groupId: GROUP, gender: 'WOMAN', validFrom: OPEN_DATE,
+        });
+        await assertSucceeds(b.commit());
+
+        const pb = writeBatch(db);
+        pb.set(doc(db, farmPath(FARM_A, 'workerPhotos', wid)), photoDoc(FARM_A, wid, 32 * 1024));
+        pb.update(doc(db, farmPath(FARM_A, 'workers', wid)), { photoVersion: 1 });
+        await assertSucceeds(pb.commit());
+      });
+
+      it('adds new worker WITHOUT group (groupId: null) + wageHistory + no photo', async () => {
+        const db = actor.db();
+        const wid = `w_nogrp_${actor.uid}`;
+        const whId = wageHistoryId(wid, OPEN_DATE, T0 + 101);
+        const b = writeBatch(db);
+        b.set(doc(db, farmPath(FARM_A, 'workers', wid)), workerDoc(FARM_A, wid, 48000, null));
+        b.set(doc(db, farmPath(FARM_A, 'workerWageHistory', whId)), wageHistoryDoc(FARM_A, wid, 48000, OPEN_DATE, T0 + 101));
+        await assertSucceeds(b.commit());
+      });
+
+      it('edits worker (name, group, photo, active/NOT_COMING) and changes daily wage mid-week with baseline row', async () => {
+        const db = actor.db();
+        // Edit name, gender, group, status
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'workers', W1)), {
+          name: 'Selvi Updated',
+          gender: 'WOMAN',
+          groupId: null,
+          status: 'NOT_COMING',
+        }));
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'workers', W1)), {
+          groupId: GROUP,
+          status: 'ACTIVE',
+        }));
+        // Update worker photo
+        const pb = writeBatch(db);
+        pb.set(doc(db, farmPath(FARM_A, 'workerPhotos', W1)), { ...photoDoc(FARM_A, W1, 16 * 1024), version: 2 });
+        pb.update(doc(db, farmPath(FARM_A, 'workers', W1)), { photoVersion: 2 });
+        await assertSucceeds(pb.commit());
+
+        // Mid-week daily wage change with optional prior-day baseline preservation row (matches FarmRepositoryImpl)
+        const wb = writeBatch(db);
+        wb.update(doc(db, farmPath(FARM_A, 'workers', W1)), { dailyWagePaise: 52500 });
+        wb.set(
+          doc(db, farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W1, '2026-12-15', T0 + 200))),
+          wageHistoryDoc(FARM_A, W1, 45000, '2026-12-15', T0 + 200),
+        );
+        wb.set(
+          doc(db, farmPath(FARM_A, 'workerWageHistory', wageHistoryId(W1, '2026-12-16', T0 + 201))),
+          wageHistoryDoc(FARM_A, W1, 52500, '2026-12-16', T0 + 201),
+        );
+        await assertSucceeds(wb.commit());
+      });
+
+      it('hard-deletes a newly registered worker (worker + wageHistory + groupHistory + photo) AND soft-deletes an existing worker with history', async () => {
+        const db = actor.db();
+        const wid = `w_harddel_${actor.uid}`;
+        const whId = wageHistoryId(wid, OPEN_DATE, T0 + 300);
+        const ghId = `gh_harddel_${actor.uid}`;
+        await seed(async (sdb) => {
+          await setDoc(doc(sdb, farmPath(FARM_A, 'workers', wid)), { ...workerDoc(FARM_A, wid, 45000, GROUP), photoVersion: 1 });
+          await setDoc(doc(sdb, farmPath(FARM_A, 'workerWageHistory', whId)), wageHistoryDoc(FARM_A, wid, 45000, OPEN_DATE, T0 + 300));
+          await setDoc(doc(sdb, farmPath(FARM_A, 'workerGroupHistory', ghId)), {
+            farmId: FARM_A, workerId: wid, groupId: GROUP, gender: 'WOMAN', validFrom: OPEN_DATE,
+          });
+          await setDoc(doc(sdb, farmPath(FARM_A, 'workerPhotos', wid)), photoDoc(FARM_A, wid, 1024));
+        });
+
+        // Hard-delete batch
+        const hb = writeBatch(db);
+        hb.delete(doc(db, farmPath(FARM_A, 'workers', wid)));
+        hb.delete(doc(db, farmPath(FARM_A, 'workerWageHistory', whId)));
+        hb.delete(doc(db, farmPath(FARM_A, 'workerGroupHistory', ghId)));
+        hb.delete(doc(db, farmPath(FARM_A, 'workerPhotos', wid)));
+        await assertSucceeds(hb.commit());
+
+        // Soft-delete existing worker W1 (preserving ledger history)
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'workers', W1)), {
+          deleted: true,
+          deletedAtEpochMs: T0 + 305,
+          status: 'NOT_COMING',
+          groupId: null,
+        }));
+      });
+
+      it('creates & edits group, assigns 30 workers in <=8-worker chunks, removes a worker, and respects Owner-only group archive', async () => {
+        const db = actor.db();
+        const gid = `grp_30_${actor.uid}`;
+        const workerIds = Array.from({ length: 30 }, (_, i) => `gw_${actor.uid}_${String(i + 1).padStart(2, '0')}`);
+        await seed(async (sdb) => {
+          for (const wid of workerIds) {
+            await setDoc(doc(sdb, farmPath(FARM_A, 'workers', wid)), workerDoc(FARM_A, wid, 45000, null));
+          }
+        });
+
+        // Create & edit group
+        await assertSucceeds(setDoc(doc(db, farmPath(FARM_A, 'groups', gid)), groupDoc(FARM_A, gid, 'Harvest Crew')));
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'groups', gid)), { name: 'Paddy Harvest', color: 'ORCHID' }));
+
+        // Chunked assign of 30 workers (8, 8, 8, 6)
+        for (const chunk of chunkIds(workerIds, 8)) {
+          const b = writeBatch(db);
+          for (const wid of chunk) {
+            b.update(doc(db, farmPath(FARM_A, 'workers', wid)), { groupId: gid });
+          }
+          await assertSucceeds(b.commit());
+        }
+
+        // Remove 1 worker from group
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'workers', workerIds[0])), { groupId: null }));
+
+        // Chunked delete/archive group with remaining 29 workers (Owner allowed, Member denied)
+        const remaining = workerIds.slice(1);
+        const chunks = chunkIds(remaining, 8);
+        if (actor.isOwner) {
+          for (let idx = 0; idx < chunks.length; idx++) {
+            const b = writeBatch(db);
+            if (idx === 0) b.update(doc(db, farmPath(FARM_A, 'groups', gid)), { active: false });
+            for (const wid of chunks[idx]) {
+              b.update(doc(db, farmPath(FARM_A, 'workers', wid)), { groupId: null });
+            }
+            await assertSucceeds(b.commit());
+          }
+          const archivedGroup = await assertSucceeds(getDoc(doc(db, farmPath(FARM_A, 'groups', gid))));
+          const preservedWorker = await assertSucceeds(getDoc(doc(db, farmPath(FARM_A, 'workers', remaining[28]))));
+          if (archivedGroup.data()?.active !== false || preservedWorker.data()?.groupId !== null) {
+            throw new Error('Expected archived group and ungrouped preserved worker');
+          }
+        } else {
+          const b = writeBatch(db);
+          b.update(doc(db, farmPath(FARM_A, 'groups', gid)), { active: false });
+          for (const wid of chunks[0]) {
+            b.update(doc(db, farmPath(FARM_A, 'workers', wid)), { groupId: null });
+          }
+          await assertFails(b.commit());
+        }
+      });
+
+      it('saves 28-worker attendance on Today (2026-12-15) and Past Date (2026-12-14) in <=8-worker chunks while skipping locked workers', async () => {
+        const db = actor.db();
+        const today = '2026-12-15';
+        const past = '2026-12-14';
+        const ids = Array.from({ length: 28 }, (_, i) => `att28_${actor.uid}_${String(i + 1).padStart(2, '0')}`);
+        const lockedIds = [ids[0], ids[1]];
+        const unlockedIds = ids.slice(2);
+
+        await seed(async (sdb) => {
+          for (const wid of ids) {
+            await setDoc(doc(sdb, farmPath(FARM_A, 'workers', wid)), workerDoc(FARM_A, wid, 45000, null));
+          }
+          // Lock 2 workers on past date (simulating already-paid workers)
+          for (const wid of lockedIds) {
+            await setDoc(
+              doc(sdb, farmPath(FARM_A, 'workerLocks', wid)),
+              lockDoc(FARM_A, wid, { [past]: `2026-12-13_2026-12-19_${wid}` }),
+            );
+          }
+        });
+
+        // Today: all 28 workers unlocked -> 8,8,8,4 chunks
+        for (const chunk of chunkIds(ids, 8)) {
+          const b = writeBatch(db);
+          for (const wid of chunk) {
+            b.set(
+              doc(db, farmPath(FARM_A, 'attendance', `${today}_${wid}`)),
+              attendanceMerge(FARM_A, wid, today, actor.uid, 'PRESENT'),
+              { merge: true },
+            );
+          }
+          await assertSucceeds(b.commit());
+        }
+
+        // Past date: skip the 2 locked workers -> 26 unlocked workers in 8,8,8,2 chunks
+        for (const chunk of chunkIds(unlockedIds, 8)) {
+          const b = writeBatch(db);
+          for (const wid of chunk) {
+            b.set(
+              doc(db, farmPath(FARM_A, 'attendance', `${past}_${wid}`)),
+              attendanceMerge(FARM_A, wid, past, actor.uid, 'HALF'),
+              { merge: true },
+            );
+          }
+          await assertSucceeds(b.commit());
+        }
+
+        // Locked workers remain protected on past date
+        await assertFails(
+          setDoc(
+            doc(db, farmPath(FARM_A, 'attendance', `${past}_${lockedIds[0]}`)),
+            attendanceMerge(FARM_A, lockedIds[0], past, actor.uid, 'PRESENT'),
+            { merge: true },
+          ),
+        );
+      });
+
+      it('adds Extra/Cut/Advance money entries, voids a mistaken entry on unlocked week, and blocks locked week', async () => {
+        const db = actor.db();
+        const extraId = `m_extra_${actor.uid}`;
+        const cutId = `m_cut_${actor.uid}`;
+        const advId = `m_adv_${actor.uid}`;
+
+        await assertSucceeds(setDoc(doc(db, farmPath(FARM_A, 'moneyEntries', extraId)),
+          moneyDoc(FARM_A, extraId, W1, OPEN_DATE, actor.uid, { type: 'EXTRA', reason: 'OVERTIME', amountPaise: 15000 })));
+        await assertSucceeds(setDoc(doc(db, farmPath(FARM_A, 'moneyEntries', cutId)),
+          moneyDoc(FARM_A, cutId, W1, OPEN_DATE, actor.uid, { type: 'CUT', reason: 'CAME_LATE', amountPaise: 5000, note: '30m late' })));
+        await assertSucceeds(setDoc(doc(db, farmPath(FARM_A, 'moneyEntries', advId)),
+          moneyDoc(FARM_A, advId, W1, OPEN_DATE, actor.uid, { type: 'ADVANCE', reason: 'FAMILY_NEED', amountPaise: 50000 })));
+
+        // Void mistaken Cut entry on unlocked week
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'moneyEntries', cutId)), { deleted: true }));
+
+        // Locked week: both add and void are denied
+        await assertFails(setDoc(doc(db, farmPath(FARM_A, 'moneyEntries', `m_lk_${actor.uid}`)),
+          moneyDoc(FARM_A, `m_lk_${actor.uid}`, W1, LOCKED_DATE, actor.uid, { type: 'EXTRA', amountPaise: 10000 })));
+        await assertFails(updateDoc(doc(db, farmPath(FARM_A, 'moneyEntries', 'm-locked')), { deleted: true }));
+      });
+
+      it('completes full Weekly Pay cycle: Mark Paid -> Locked Deny -> Un-mark Paid -> Edit -> Re-mark Paid', async () => {
+        const db = actor.db();
+        const wCycle = `w_cycle_${actor.uid}`;
+        const wStart = '2026-12-13';
+        const wEnd = '2026-12-19';
+        const cycleSettleId = `${wStart}_${wEnd}_${wCycle}`;
+        const cycleDates = {};
+        for (let d = 13; d <= 19; d++) cycleDates[`2026-12-${String(d).padStart(2, '0')}`] = cycleSettleId;
+
+        await seed(async (sdb) => {
+          await setDoc(doc(sdb, farmPath(FARM_A, 'workers', wCycle)), workerDoc(FARM_A, wCycle, 50000, GROUP));
+        });
+
+        // 1. Mark Paid (settlement + workerLocks)
+        const payBatch = writeBatch(db);
+        payBatch.set(
+          doc(db, farmPath(FARM_A, 'settlements', cycleSettleId)),
+          settlementDoc(FARM_A, 'PAID', actor.uid, {
+            id: cycleSettleId, workerId: wCycle, weekStart: wStart, weekEnd: wEnd,
+            wagesPaise: 250000, advancesPaise: 0, paidAmountPaise: 250000,
+          }),
+        );
+        payBatch.set(doc(db, farmPath(FARM_A, 'workerLocks', wCycle)), lockDoc(FARM_A, wCycle, cycleDates));
+        await assertSucceeds(payBatch.commit());
+
+        // 2. While locked, attendance & money writes fail
+        await assertFails(setDoc(
+          doc(db, farmPath(FARM_A, 'attendance', `2026-12-14_${wCycle}`)),
+          attendanceMerge(FARM_A, wCycle, '2026-12-14', actor.uid, 'PRESENT'),
+        ));
+        await assertFails(setDoc(
+          doc(db, farmPath(FARM_A, 'moneyEntries', `m_lkc_${actor.uid}`)),
+          moneyDoc(FARM_A, `m_lkc_${actor.uid}`, wCycle, '2026-12-14', actor.uid),
+        ));
+
+        // 3. Un-mark Paid (void settlement + unlock dates in workerLocks)
+        const unmarkBatch = writeBatch(db);
+        unmarkBatch.update(doc(db, farmPath(FARM_A, 'settlements', cycleSettleId)), { status: 'VOIDED' });
+        unmarkBatch.set(doc(db, farmPath(FARM_A, 'workerLocks', wCycle)), lockDoc(FARM_A, wCycle, {}));
+        await assertSucceeds(unmarkBatch.commit());
+
+        // 4. Edit attendance & add money on unlocked week
+        await assertSucceeds(setDoc(
+          doc(db, farmPath(FARM_A, 'attendance', `2026-12-14_${wCycle}`)),
+          attendanceMerge(FARM_A, wCycle, '2026-12-14', actor.uid, 'PRESENT'),
+        ));
+        await assertSucceeds(setDoc(
+          doc(db, farmPath(FARM_A, 'moneyEntries', `m_ed_${actor.uid}`)),
+          moneyDoc(FARM_A, `m_ed_${actor.uid}`, wCycle, '2026-12-14', actor.uid, { type: 'EXTRA', amountPaise: 10000 }),
+        ));
+
+        // 5. Re-mark Paid (VOIDED -> PAID + re-lock dates)
+        const repayBatch = writeBatch(db);
+        repayBatch.set(
+          doc(db, farmPath(FARM_A, 'settlements', cycleSettleId)),
+          settlementDoc(FARM_A, 'PAID', actor.uid, {
+            id: cycleSettleId, workerId: wCycle, weekStart: wStart, weekEnd: wEnd,
+            wagesPaise: 250000, extrasPaise: 10000, advancesPaise: 0, paidAmountPaise: 260000,
+          }),
+        );
+        repayBatch.set(doc(db, farmPath(FARM_A, 'workerLocks', wCycle)), lockDoc(FARM_A, wCycle, cycleDates));
+        await assertSucceeds(repayBatch.commit());
+      });
+
+      it('reads and updates legacy pre-existing Firestore documents lacking optional fields (deleted, groupId, lastClosedWeekEnd)', async () => {
+        const db = actor.db();
+        const legacyWid = `w_legacy_${actor.uid}`;
+        await seed(async (sdb) => {
+          // Legacy worker doc: omits groupId, deleted, deletedAtEpochMs
+          await setDoc(doc(sdb, farmPath(FARM_A, 'workers', legacyWid)), {
+            id: legacyWid,
+            farmId: FARM_A,
+            name: 'Legacy Worker',
+            gender: 'MAN',
+            dailyWagePaise: 40000,
+            status: 'ACTIVE',
+            photoVersion: 0,
+          });
+          // Legacy money doc: omits reason & note
+          await setDoc(doc(sdb, farmPath(FARM_A, 'moneyEntries', `m_leg_${actor.uid}`)), {
+            id: `m_leg_${actor.uid}`,
+            farmId: FARM_A,
+            workerId: legacyWid,
+            date: OPEN_DATE,
+            type: 'EXTRA',
+            amountPaise: 5000,
+            addedByUid: SON,
+            addedAtEpochMs: T0,
+            deleted: false,
+          });
+        });
+
+        await assertSucceeds(getDoc(doc(db, farmPath(FARM_A, 'workers', legacyWid))));
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'workers', legacyWid)), { name: 'Legacy Renamed' }));
+        await assertSucceeds(updateDoc(doc(db, farmPath(FARM_A, 'moneyEntries', `m_leg_${actor.uid}`)), { deleted: true }));
+      });
+    });
+  }
+});

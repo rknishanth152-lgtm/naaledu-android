@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -326,7 +328,7 @@ fun WeekRegisterScreen(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
                                     Text(
-                                        text = "${DateFormatter.compactWeekday(day.dayOfWeek, language)} · ${DateFormatter.shortDate(day, language)}",
+                                        text = "${DateFormatter.compactWeekday(day.dayOfWeek, language)}, ${DateFormatter.shortDate(day, language)}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
@@ -338,14 +340,9 @@ fun WeekRegisterScreen(
                 }
             }
 
-            // Legend
+            // Legend (clean spaced semantic chips instead of middot chains)
             item(key = "legend", contentType = "legend") {
-                Text(
-                    text = stringResource(R.string.reg_legend),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NaaleduColors.InkSecondary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                RegisterLegendStrip(modifier = Modifier.padding(horizontal = 4.dp))
             }
 
             if (uiState.sections.isEmpty()) {
@@ -607,4 +604,54 @@ private fun RegisterMark(cell: RegisterCellState) {
         color = textColor,
         maxLines = 1,
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RegisterLegendStrip(modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LegendKeyItem(
+            symbol = "X",
+            symbolColor = NaaleduColors.PresentInk,
+            label = stringResource(R.string.state_present),
+        )
+        LegendKeyItem(
+            symbol = "½",
+            symbolColor = NaaleduColors.HalfInk,
+            label = stringResource(R.string.state_half),
+        )
+        LegendKeyItem(
+            symbol = "–",
+            symbolColor = NaaleduColors.InkMuted,
+            label = stringResource(R.string.state_absent),
+        )
+    }
+}
+
+@Composable
+private fun LegendKeyItem(
+    symbol: String,
+    symbolColor: Color,
+    label: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = symbol,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = symbolColor,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = NaaleduColors.InkSecondary,
+        )
+    }
 }

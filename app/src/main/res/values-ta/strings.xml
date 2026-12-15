@@ -132,9 +132,9 @@
     <string name="money_quick_amounts">விரைவுத் தொகைகள்</string>
     <string name="money_reason_label">காரணம் (விருப்பம்)</string>
     <string name="money_note_hint">சிறு குறிப்பை எழுதுங்கள் அல்லது பேசுங்கள்</string>
-    <string name="money_save_extra">கூடுதல் சேர் · %1$s</string>
-    <string name="money_save_cut">பிடித்தம் · %1$s</string>
-    <string name="money_save_advance">முன்பணம் கொடு · %1$s</string>
+    <string name="money_save_extra">கூடுதல் சேர் %1$s</string>
+    <string name="money_save_cut">பிடித்தம் %1$s</string>
+    <string name="money_save_advance">முன்பணம் கொடு %1$s</string>
     <string name="money_saved">பணப் பதிவு சேமிக்கப்பட்டது</string>
     <string name="money_err_zero">₹0-க்கு மேல் தொகையை உள்ளிடுங்கள்.</string>
     <string name="money_err_max">ஒரு பதிவுக்கு அதிகபட்சம் ₹99,999.</string>
@@ -184,7 +184,7 @@
     <string name="pay_paid">கொடுத்தாச்சு</string>
     <string name="pay_paid_amount_label">கொடுத்தது</string>
     <string name="pay_unmark_paid">பணம் கொடுத்ததை நீக்கு</string>
-    <string name="pay_unmark_confirm">%1$s-க்கு இந்த வாரம் பணம் கொடுத்ததை நீக்கவா? இதனால் இந்த வார வருகை மற்றும் பணப் பதிவுகள் மீண்டும் திறக்கப்படும்.\n\nமுன்பு கொடுத்தது: %2$s · தற்போதைய மொத்தம்: %3$s (%4$s)</string>
+    <string name="pay_unmark_confirm">%1$s-க்கு இந்த வாரம் பணம் கொடுத்ததை நீக்கவா? இதனால் இந்த வார வருகை மற்றும் பணப் பதிவுகள் மீண்டும் திறக்கப்படும்.\n\nமுன்பு கொடுத்தது: %2$s\nதற்போதைய மொத்தம்: %3$s (%4$s)</string>
     <string name="pay_already_paid_by">%1$s ஏற்கனவே கொடுத்துவிட்டார்</string>
     <string name="pay_blocked_conflict">கொடுப்பதற்கு முன் வருகை எச்சரிக்கையைச் சரிசெய்யுங்கள்.</string>
     <string name="pay_missing_wage">சில நாட்களுக்குத் தினசரி கூலி இல்லை. பணியாளர் விவரத்தைத் திறந்து கூலியை அமைக்கவும்.</string>
@@ -205,7 +205,7 @@
     <string name="reg_day_fr">வெ</string>
     <string name="reg_day_sa">ச</string>
     <string name="reg_people_came">வந்தவர்கள்</string>
-    <string name="reg_legend">X வந்தார் · ½ அரை நாள் · – வரவில்லை</string>
+    <string name="reg_legend">X வந்தார்   ½ அரை நாள்   – வரவில்லை</string>
     <string name="reg_pay_link">இந்த நாட்கள் %1$s வாரச் சம்பளத்தில் சேரும்</string>
     <string name="reg_mark_edit_day_label">நாள் குறி / மாற்று</string>
     <string name="reg_mark_edit_day_cd">%1$s வருகையைக் குறிக்கவும் அல்லது மாற்றவும்</string>
@@ -267,7 +267,7 @@
 
     <!-- Conflicts -->
     <string name="conflict_title">பதிவுகள் ஒத்துப்போகவில்லை</string>
-    <string name="conflict_body">%1$s, %2$s-ஐ வேறு விதமாகக் குறித்துள்ளார். %1$s: %3$s (%4$s) · நீங்கள்: %5$s</string>
+    <string name="conflict_body">%1$s, %2$s-ஐ வேறு விதமாகக் குறித்துள்ளார்.\n%1$s: %3$s (%4$s)\nநீங்கள்: %5$s</string>
     <string name="conflict_keep_theirs">%1$s குறித்ததை வை</string>
     <string name="conflict_keep_mine">என்னுடையதை வை</string>
     <string name="conflict_blocks_pay">இதைச் சரிசெய்யும் வரை இவருக்கு வாரச் சம்பளம் கொடுக்க முடியாது.</string>
@@ -317,7 +317,7 @@
     <string name="money_undo_restored">பணப் பதிவு திரும்பப் பெறப்பட்டது</string>
     <string name="money_err_pick_worker">முதலில் ஒரு ஆளைத் தேர்ந்தெடுங்கள்.</string>
     <string name="pay_empty_week">இந்த வாரத்தில் வருகை அல்லது பணப் பதிவு இல்லை.</string>
-    <string name="pay_paid_by">கொடுத்தாச்சு · %1$s</string>
+    <string name="pay_paid_by">கொடுத்தது: %1$s</string>
     <string name="pay_new_final_label">இறுதி ரொக்கத் தொகை (₹)</string>
     <string name="pay_fix_conflict">சரிசெய்</string>
     <string name="pay_add_money">பணம் கொடு / பிடி</string>
@@ -401,9 +401,9 @@
     <string name="summary_cash_paid">கொடுத்த பணம்</string>
     <string name="summary_pending_balance">பாக்கி</string>
     <string name="summary_worker_days">வேலை நாட்கள்</string>
-    <string name="summary_workers_active_inactive">%1$d செயல் · %2$d வரவில்லை</string>
+    <string name="summary_workers_active_inactive">%1$d செயல், %2$d வரவில்லை</string>
     <string name="summary_workers_active_only">%1$d செயல்</string>
-    <string name="summary_days_detail">%1$d முழு · %2$d அரை</string>
+    <string name="summary_days_detail">%1$d முழு, %2$d அரை</string>
     <string name="summary_earned">சம்பாதித்தது</string>
     <string name="summary_wages">கூலி</string>
     <string name="summary_groups_title">குழு வாரியாக</string>

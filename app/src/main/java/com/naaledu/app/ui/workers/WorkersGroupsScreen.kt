@@ -1220,7 +1220,7 @@ private fun FamilyPhonesTabContent(
                                 } else {
                                     R.string.family_role_member
                                 },
-                            ) + " · " + syncText,
+                            ) + ", " + syncText,
                             style = MaterialTheme.typography.bodySmall,
                             color = NaaleduColors.InkSecondary,
                         )
@@ -1728,7 +1728,7 @@ private fun WorkerDetailView(
                                     color = NaaleduColors.InkPrimary,
                                 )
                                 Text(
-                                    text = "$groupLabel · " + stringResource(
+                                    text = "$groupLabel, " + stringResource(
                                         if (worker.gender == Gender.MAN) R.string.gender_man else R.string.gender_woman,
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1942,7 +1942,7 @@ private fun WorkerDetailView(
                                 val noteText = buildList {
                                     entry.reason?.let { add(stringResource(DateFormatter.reasonRes(it))) }
                                     entry.note?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                }.joinToString(" · ")
+                                }.joinToString(" — ")
                                 if (noteText.isNotEmpty()) {
                                     Text(
                                         text = noteText,

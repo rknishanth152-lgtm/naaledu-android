@@ -132,9 +132,9 @@
     <string name="money_quick_amounts">Quick amounts</string>
     <string name="money_reason_label">Reason (optional)</string>
     <string name="money_note_hint">Type or speak a short note</string>
-    <string name="money_save_extra">Add extra · %1$s</string>
-    <string name="money_save_cut">Cut · %1$s</string>
-    <string name="money_save_advance">Give advance · %1$s</string>
+    <string name="money_save_extra">Add extra %1$s</string>
+    <string name="money_save_cut">Cut %1$s</string>
+    <string name="money_save_advance">Give advance %1$s</string>
     <string name="money_saved">Money entry saved</string>
     <string name="money_err_zero">Enter an amount more than ₹0.</string>
     <string name="money_err_max">Maximum ₹99,999 per entry.</string>
@@ -184,7 +184,7 @@
     <string name="pay_paid">Paid</string>
     <string name="pay_paid_amount_label">Paid</string>
     <string name="pay_unmark_paid">Un-mark paid</string>
-    <string name="pay_unmark_confirm">Mark %1$s as unpaid for this week? This unlocks their attendance and money entries for this week.\n\nPaid before: %2$s · Current total: %3$s (%4$s)</string>
+    <string name="pay_unmark_confirm">Mark %1$s as unpaid for this week? This unlocks their attendance and money entries for this week.\n\nPaid before: %2$s\nCurrent total: %3$s (%4$s)</string>
     <string name="pay_already_paid_by">Already paid by %1$s</string>
     <string name="pay_blocked_conflict">Fix the attendance warning before paying.</string>
     <string name="pay_missing_wage">No daily wage is set for some days. Open the worker profile to set a daily wage.</string>
@@ -205,7 +205,7 @@
     <string name="reg_day_fr">Fr</string>
     <string name="reg_day_sa">Sa</string>
     <string name="reg_people_came">People came</string>
-    <string name="reg_legend">X Present · ½ Half day · – Absent</string>
+    <string name="reg_legend">X Present   ½ Half day   – Absent</string>
     <string name="reg_pay_link">These days go into %1$s\'s weekly pay</string>
     <string name="reg_mark_edit_day_label">Mark / edit a day</string>
     <string name="reg_mark_edit_day_cd">Mark or edit attendance for %1$s</string>
@@ -267,7 +267,7 @@
 
     <!-- Conflicts -->
     <string name="conflict_title">Records disagree</string>
-    <string name="conflict_body">%1$s marked %2$s differently. %1$s: %3$s (%4$s) · You: %5$s</string>
+    <string name="conflict_body">%1$s marked %2$s differently.\n%1$s: %3$s (%4$s)\nYou: %5$s</string>
     <string name="conflict_keep_theirs">Keep %1$s\'s</string>
     <string name="conflict_keep_mine">Keep mine</string>
     <string name="conflict_blocks_pay">Weekly Pay is on hold for this worker until this is fixed.</string>
@@ -317,7 +317,7 @@
     <string name="money_undo_restored">Money entry undone</string>
     <string name="money_err_pick_worker">Pick a worker first.</string>
     <string name="pay_empty_week">No attendance or money entries in this week.</string>
-    <string name="pay_paid_by">Paid · by %1$s</string>
+    <string name="pay_paid_by">Paid by %1$s</string>
     <string name="pay_new_final_label">Final cash amount (₹)</string>
     <string name="pay_fix_conflict">Fix warning</string>
     <string name="pay_add_money">Give / Cut money</string>
@@ -401,9 +401,9 @@
     <string name="summary_cash_paid">Cash paid</string>
     <string name="summary_pending_balance">Pending</string>
     <string name="summary_worker_days">Worker days</string>
-    <string name="summary_workers_active_inactive">%1$d active · %2$d inactive</string>
+    <string name="summary_workers_active_inactive">%1$d active, %2$d inactive</string>
     <string name="summary_workers_active_only">%1$d active</string>
-    <string name="summary_days_detail">%1$d full · %2$d half</string>
+    <string name="summary_days_detail">%1$d full, %2$d half</string>
     <string name="summary_earned">Earned</string>
     <string name="summary_wages">Wages</string>
     <string name="summary_groups_title">By group</string>

@@ -127,10 +127,7 @@ class AttendanceRepositoryImpl @Inject constructor(
                 )
                 batch.set(docRef, payload, SetOptions.merge())
             }
-            val commitTask = batch.commit()
-            if (isOnline) {
-                commitTask.awaitResult()
-            }
+            batch.commit().awaitIfOnline(isOnline)
         }
     }
 
@@ -186,7 +183,7 @@ class AttendanceRepositoryImpl @Inject constructor(
         val batch = firestore.batch()
         batch.set(attendanceRef, resolutionPayload, SetOptions.merge())
         batch.set(conflictRef, FirestoreMappers.attendanceConflictToMap(auditLog))
-        batch.commit().awaitResult()
+        batch.commit().awaitIfOnline(firestoreConfig.isOnline())
         resolution
     }
 

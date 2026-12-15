@@ -305,8 +305,13 @@ class DailyAttendanceViewModel @Inject constructor(
                         _uiState.update { it.copy(noticeRes = R.string.conflict_resolved) }
                         rebuildState(sessionSource.state.value)
                     }
-                }.onFailure {
-                    _uiState.update { it.copy(noticeRes = R.string.error_generic) }
+                }.onFailure { err ->
+                    val res = if (err is FirebaseFirestoreException && err.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                        R.string.error_permission_denied
+                    } else {
+                        R.string.error_generic
+                    }
+                    _uiState.update { it.copy(noticeRes = res) }
                 }
             } finally {
                 conflictResolveInFlight.set(false)

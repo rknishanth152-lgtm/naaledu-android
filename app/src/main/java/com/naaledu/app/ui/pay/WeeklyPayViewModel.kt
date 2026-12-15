@@ -1,8 +1,11 @@
 package com.naaledu.app.ui.pay
 
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.naaledu.app.BuildConfig
 import com.naaledu.app.R
 import com.naaledu.app.data.FarmSessionSource
 import com.naaledu.app.data.FarmSessionState
@@ -195,8 +198,9 @@ class WeeklyPayViewModel @Inject constructor(
                         selectedWeekOverride = result.closedWeek
                         rebuildState(sessionSource.state.value)
                     }
-                }.onFailure {
-                    _uiState.update { it.copy(messageRes = R.string.error_generic, messageArg = null) }
+                }.onFailure { err ->
+                    debugLog("settleToday", err)
+                    _uiState.update { it.copy(messageRes = errorResFor(err), messageArg = null) }
                 }
             } finally {
                 settleTodayInFlight.set(false)
@@ -286,10 +290,11 @@ class WeeklyPayViewModel @Inject constructor(
                                 }
                             }
                             else -> {
+                                debugLog("markAsPaid", err)
                                 _uiState.update {
                                     it.copy(
                                         busyWorkerId = null,
-                                        messageRes = R.string.error_generic,
+                                        messageRes = errorResFor(err),
                                         messageArg = null,
                                     )
                                 }
@@ -342,8 +347,8 @@ class WeeklyPayViewModel @Inject constructor(
                         }
                     },
                     onFailure = { err ->
-                        val res = if (err is OwnerOnlyException) R.string.error_owner_only else R.string.error_generic
-                        _uiState.update { it.copy(busyWorkerId = null, messageRes = res, messageArg = null) }
+                        debugLog("confirmUnmarkPaid", err)
+                        _uiState.update { it.copy(busyWorkerId = null, messageRes = errorResFor(err), messageArg = null) }
                     },
                 )
             } finally {
@@ -521,6 +526,26 @@ class WeeklyPayViewModel @Inject constructor(
         older.forEach { map[idOf(it)] = it }
         live.forEach { map[idOf(it)] = it }
         return map.values.toList()
+    }
+
+    @StringRes
+    private fun errorResFor(err: Throwable): Int = when (err) {
+        is OwnerOnlyException -> R.string.error_owner_only
+        is IllegalArgumentException -> R.string.error_invalid_input
+        is FirebaseFirestoreException -> when (err.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> R.string.error_permission_denied
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> R.string.error_network_retry
+            FirebaseFirestoreException.Code.INVALID_ARGUMENT -> R.string.error_invalid_input
+            else -> R.string.error_generic
+        }
+        else -> R.string.error_generic
+    }
+
+    private fun debugLog(action: String, err: Throwable) {
+        if (BuildConfig.DEBUG) {
+            Log.e("NaaleduPay", "$action failed: ${err.javaClass.simpleName}: ${err.message}", err)
+        }
     }
 
     private companion object {

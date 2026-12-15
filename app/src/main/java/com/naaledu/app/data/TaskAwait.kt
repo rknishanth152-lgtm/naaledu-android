@@ -21,3 +21,14 @@ internal suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine 
         }
     }
 }
+
+/**
+ * Awaits server confirmation when online so rule or validation rejections never fail silently.
+ * When offline, returns immediately because Cloud Firestore has already queued the write in its
+ * persistent local cache and the Task will not complete until connectivity returns.
+ */
+internal suspend fun <T> Task<T>.awaitIfOnline(isOnline: Boolean) {
+    if (isOnline) {
+        awaitResult()
+    }
+}
