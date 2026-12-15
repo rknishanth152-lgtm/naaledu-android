@@ -104,9 +104,12 @@ class AttendanceRepositoryImpl @Inject constructor(
             .document(farmId)
             .collection("attendance")
 
-        // Chunk batches safely below Firestore's 500-op limit; never use runTransaction() so offline works.
-        val entries = marksByWorker.entries.toList()
-        for (chunk in entries.chunked(400)) {
+        // Chunk batches to <= 8 workers so Firestore Security Rules never exceed the hard
+        // 20-document-read limit per WriteBatch (1 membership lookup + up to 2 lock lookups/worker = 17 <= 20).
+        // Never use runTransaction() so offline field writes continue working seamlessly.
+        val chunks = chunkWorkersForBatch(marksByWorker)
+        val isOnline = firestoreConfig.isOnline()
+        for (chunk in chunks) {
             val batch = firestore.batch()
             for ((workerId, mark) in chunk) {
                 val docId = Attendance.docId(date, workerId)
@@ -124,7 +127,10 @@ class AttendanceRepositoryImpl @Inject constructor(
                 )
                 batch.set(docRef, payload, SetOptions.merge())
             }
-            batch.commit().awaitResult()
+            val commitTask = batch.commit()
+            if (isOnline) {
+                commitTask.awaitResult()
+            }
         }
     }
 
@@ -182,5 +188,20 @@ class AttendanceRepositoryImpl @Inject constructor(
         batch.set(conflictRef, FirestoreMappers.attendanceConflictToMap(auditLog))
         batch.commit().awaitResult()
         resolution
+    }
+
+    companion object {
+        /**
+         * Max workers written in a single Firestore [com.google.firebase.firestore.WriteBatch].
+         * Security rules perform 1 membership lookup + up to 2 per-worker `workerLocks` lookups
+         * (`1 + 8 * 2 = 17 <= 20`, safely under Firestore's 20-read-per-batch rule cap).
+         */
+        const val MAX_WORKERS_PER_BATCH: Int = 8
+
+        /** Splits a worker-mark map into deterministic sequential chunks of at most [MAX_WORKERS_PER_BATCH]. */
+        fun chunkWorkersForBatch(
+            marksByWorker: Map<String, AttendanceMark>,
+        ): List<List<Map.Entry<String, AttendanceMark>>> =
+            marksByWorker.entries.toList().chunked(MAX_WORKERS_PER_BATCH)
     }
 }

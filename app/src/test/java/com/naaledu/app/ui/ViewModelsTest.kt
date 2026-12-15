@@ -941,4 +941,109 @@ class ViewModelsTest {
         assertEquals(60_000L, vm.uiState.value.summary.totalRemainingToPayPaise)
     }
 
+    @Test
+    fun `28-worker past-date incident - chunks into 8,8,8,4 batches, saves strictly to selectedDate 2026-12-14, skips locked workers, and never fails silently`() = runTest {
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val dec15 = LocalDate.of(2026, 12, 15)
+        val dec16 = LocalDate.of(2026, 12, 16)
+
+        // 1. Verify exact 8-worker batch chunking (8, 8, 8, 4) under Firestore's 20-read rule cap
+        val all28Marks = (1..28).associate { i -> "w$i" to AttendanceMark.PRESENT }
+        val chunks = com.naaledu.app.data.AttendanceRepositoryImpl.chunkWorkersForBatch(all28Marks)
+        assertEquals(listOf(8, 8, 8, 4), chunks.map { it.size })
+        assertEquals(all28Marks.keys, chunks.flatten().map { it.key }.toSet())
+
+        // 2. Verify DailyAttendanceViewModel on today=2026-12-15 selects past date 2026-12-14,
+        // rejects future 2026-12-16, skips 1 locked worker, and writes all 27 unlocked workers strictly to 2026-12-14.
+        val workers28 = (1..28).map { i ->
+            Worker("w$i", Fixtures.FARM, "Worker $i", Gender.MAN, groupId = null, dailyWagePaise = 45_000L)
+        }
+        val lockedWorkerSettlement = Settlement(
+            farmId = Fixtures.FARM,
+            workerId = "w28",
+            weekStart = LocalDate.of(2026, 12, 13),
+            weekEnd = LocalDate.of(2026, 12, 19),
+            wagesPaise = 45_000L,
+            extrasPaise = 0L,
+            cutsPaise = 0L,
+            advancesPaise = 0L,
+            carriedInPaise = 0L,
+            adjustmentPaise = 0L,
+            paidAmountPaise = 45_000L,
+            carriedOutPaise = 0L,
+            status = SettlementStatus.PAID,
+            paidByUid = Fixtures.SON,
+            paidAtEpochMs = 1_000L,
+        )
+        val session = FakeSessionSource(
+            FarmSessionState(
+                authUser = AuthUser(Fixtures.SON, "Son", "son@example.com"),
+                membershipsLoaded = true,
+                memberships = listOf(FarmMembership(Fixtures.FARM, "Big Farm", MemberRole.OWNER, 1_000L)),
+                activeFarmId = Fixtures.FARM,
+                farm = Farm(Fixtures.FARM, "Big Farm", Fixtures.SON, DayOfWeek.SATURDAY, 1_000L),
+                members = listOf(Member(Fixtures.SON, Fixtures.FARM, "Son", MemberRole.OWNER, 1_000L)),
+                workers = workers28,
+                settlementsWindow = listOf(lockedWorkerSettlement),
+                today = dec15,
+            ),
+        )
+        val attRepo = FakeAttendanceRepository()
+        val vm = DailyAttendanceViewModel(session, attRepo, UndoManager())
+        advanceUntilIdle()
+
+        // Future date is blocked
+        assertFalse(vm.selectDate(dec16))
+        assertEquals(R.string.att_no_future, vm.uiState.value.noticeRes)
+        assertEquals(dec15, vm.uiState.value.selectedDate)
+
+        // Past unlocked date 2026-12-14 is selected cleanly
+        assertTrue(vm.selectDate(dec14))
+        assertEquals(dec14, vm.uiState.value.selectedDate)
+        assertTrue(vm.uiState.value.canGoNextDay)
+
+        vm.markEveryoneCame()
+        assertEquals(27, vm.uiState.value.presentCount) // w28 is locked and skipped cleanly
+        assertTrue(vm.uiState.value.tiles.first { it.worker.id == "w28" }.isLocked)
+
+        var savedCalled = false
+        vm.saveAttendance(onSaved = { savedCalled = true })
+        advanceUntilIdle()
+
+        assertTrue(savedCalled)
+        assertEquals(1, attRepo.savedCalls.size)
+        val (savedDate, savedMarks) = attRepo.savedCalls.single()
+        assertEquals("Must write strictly to selectedDate (2026-12-14), never today", dec14, savedDate)
+        assertEquals(27, savedMarks.size)
+        assertFalse("Locked worker w28 must not be written", "w28" in savedMarks)
+
+        // 3. Failure path: saveAttendance NEVER calls onSaved and surfaces localized error banner
+        val failingRepo = object : AttendanceRepository by FakeAttendanceRepository() {
+            override suspend fun saveDailyMarks(
+                farmId: String,
+                date: LocalDate,
+                uid: String,
+                marksByWorker: Map<String, AttendanceMark>,
+                nowEpochMs: Long,
+            ): Result<Unit> = Result.failure(RuntimeException("Simulated batch failure"))
+        }
+        val failingVm = DailyAttendanceViewModel(session, failingRepo, UndoManager())
+        advanceUntilIdle()
+        failingVm.selectDate(dec14)
+        failingVm.markEveryoneCame()
+        failingVm.goToCheckStep()
+
+        var failOnSaved = false
+        var failOnError = false
+        failingVm.saveAttendance(
+            onSaved = { failOnSaved = true },
+            onError = { failOnError = true },
+        )
+        advanceUntilIdle()
+        assertFalse("Screen must NOT dismiss when attendance batch fails", failOnSaved)
+        assertTrue("onError callback must fire on batch failure", failOnError)
+        assertEquals(R.string.att_save_failed, failingVm.uiState.value.noticeRes)
+        assertFalse(failingVm.uiState.value.isSaving)
+    }
+
 }

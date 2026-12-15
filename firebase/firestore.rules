@@ -134,9 +134,19 @@ service cloud.firestore {
       return isAuthenticated() && exists(memberPath(farmId, request.auth.uid));
     }
 
+    function hasMemberRole(farmId, uid, expectedRole) {
+      let data = get(memberPath(farmId, uid)).data;
+      return data is map && ('role' in data) && data.role == expectedRole;
+    }
+
+    function hasMemberRoleAfter(farmId, uid, expectedRole) {
+      let data = getAfter(memberPath(farmId, uid)).data;
+      return data is map && ('role' in data) && data.role == expectedRole;
+    }
+
     function isFarmOwner(farmId) {
       return isFarmMember(farmId) &&
-        get(memberPath(farmId, request.auth.uid)).data.role == 'OWNER';
+        hasMemberRole(farmId, request.auth.uid, 'OWNER');
     }
 
     function hasRequiredFields(fields) {
@@ -190,22 +200,48 @@ service cloud.firestore {
         res.resolvedAtEpochMs > 0;
     }
 
+    function isDateInLockDoc(lockRef, dateStr) {
+      let data = get(lockRef).data;
+      return data is map &&
+        ('lockedDates' in data) &&
+        (data.lockedDates is map) &&
+        (dateStr in data.lockedDates);
+    }
+
     function isWorkerDateLocked(farmId, workerId, dateStr) {
       let lockRef = /databases/$(database)/documents/farms/$(farmId)/workerLocks/$(workerId);
-      return exists(lockRef) &&
-        ('lockedDates' in get(lockRef).data) &&
-        (dateStr in get(lockRef).data.lockedDates);
+      return exists(lockRef) && isDateInLockDoc(lockRef, dateStr);
+    }
+
+    function isInviteOpenBefore(invRef, farmId) {
+      let data = get(invRef).data;
+      return data is map &&
+        ('farmId' in data) && data.farmId == farmId &&
+        ('used' in data) && data.used == false &&
+        ('expiresAtEpochMs' in data) && data.expiresAtEpochMs is int &&
+        data.expiresAtEpochMs > request.time.toMillis();
+    }
+
+    function isInviteRedeemedAfter(invRef) {
+      let data = getAfter(invRef).data;
+      return data is map &&
+        ('used' in data) && data.used == true &&
+        ('usedByUid' in data) && data.usedByUid == request.auth.uid;
     }
 
     function isValidRedeemableInvite(code, farmId) {
       let invRef = /databases/$(database)/documents/invites/$(code);
       return isSixDigitCode(code) &&
         exists(invRef) &&
-        get(invRef).data.farmId == farmId &&
-        get(invRef).data.used == false &&
-        get(invRef).data.expiresAtEpochMs > request.time.toMillis() &&
-        getAfter(invRef).data.used == true &&
-        getAfter(invRef).data.usedByUid == request.auth.uid;
+        isInviteOpenBefore(invRef, farmId) &&
+        existsAfter(invRef) &&
+        isInviteRedeemedAfter(invRef);
+    }
+
+    function hasFarmOwnerAfter(farmId, expectedUid) {
+      let farmRef = /databases/$(database)/documents/farms/$(farmId);
+      let data = getAfter(farmRef).data;
+      return data is map && ('ownerUid' in data) && data.ownerUid == expectedUid;
     }
 
     // ---------------------------------------------------------------
@@ -243,7 +279,8 @@ service cloud.firestore {
       return hasOnlyAllowedFields(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs', 'used', 'usedByUid', 'usedAtEpochMs']) &&
         hasRequiredFields(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs', 'used', 'usedByUid', 'usedAtEpochMs']) &&
         areImmutableFieldsUnchanged(['code', 'farmId', 'farmName', 'createdByUid', 'createdAtEpochMs', 'expiresAtEpochMs']) &&
-        resource.data.used == false &&
+        ('used' in resource.data) && resource.data.used == false &&
+        ('expiresAtEpochMs' in resource.data) && resource.data.expiresAtEpochMs is int &&
         resource.data.expiresAtEpochMs > request.time.toMillis() &&
         d.used == true &&
         d.usedByUid == request.auth.uid &&
@@ -316,11 +353,16 @@ service cloud.firestore {
 
     // True only inside the batch that creates the worker: the worker did not exist before
     // this write, exists after it, and the history row carries the same starting wage.
+    function hasWorkerWageAfter(workerRef, wagePaise) {
+      let data = getAfter(workerRef).data;
+      return data is map && ('dailyWagePaise' in data) && data.dailyWagePaise == wagePaise;
+    }
+
     function isInitialWageForNewWorker(farmId, workerId, wagePaise) {
       let workerRef = /databases/$(database)/documents/farms/$(farmId)/workers/$(workerId);
       return !exists(workerRef) &&
         existsAfter(workerRef) &&
-        getAfter(workerRef).data.dailyWagePaise == wagePaise;
+        hasWorkerWageAfter(workerRef, wagePaise);
     }
 
     function isValidWorkerGroupHistory(farmId) {
@@ -454,7 +496,8 @@ service cloud.firestore {
 
       allow create: if isUser(uid) &&
         isValidMembership(farmId) &&
-        getAfter(memberPath(farmId, uid)).data.role == request.resource.data.role;
+        existsAfter(memberPath(farmId, uid)) &&
+        hasMemberRoleAfter(farmId, uid, request.resource.data.role);
 
       allow update: if isUser(uid) &&
         isValidMembership(farmId) &&
@@ -476,9 +519,13 @@ service cloud.firestore {
 
       allow update: if isAuthenticated() &&
         isValidInviteRedeem() &&
-        getAfter(memberPath(resource.data.farmId, request.auth.uid)).data.role == 'MEMBER';
+        ('farmId' in resource.data) && isNonEmptyString(resource.data.farmId, 128) &&
+        existsAfter(memberPath(resource.data.farmId, request.auth.uid)) &&
+        hasMemberRoleAfter(resource.data.farmId, request.auth.uid, 'MEMBER');
 
-      allow delete: if isFarmOwner(resource.data.farmId);
+      allow delete: if ('farmId' in resource.data) &&
+        isNonEmptyString(resource.data.farmId, 128) &&
+        isFarmOwner(resource.data.farmId);
     }
 
     // ---------------------------------------------------------------
@@ -491,7 +538,8 @@ service cloud.firestore {
       allow create: if isAuthenticated() &&
         isValidFarm(farmId) &&
         request.resource.data.ownerUid == request.auth.uid &&
-        getAfter(memberPath(farmId, request.auth.uid)).data.role == 'OWNER';
+        existsAfter(memberPath(farmId, request.auth.uid)) &&
+        hasMemberRoleAfter(farmId, request.auth.uid, 'OWNER');
 
       allow update: if isFarmMember(farmId) &&
         isValidFarm(farmId) &&
@@ -513,7 +561,8 @@ service cloud.firestore {
             (
               request.resource.data.role == 'OWNER' &&
               !exists(/databases/$(database)/documents/farms/$(farmId)) &&
-              getAfter(/databases/$(database)/documents/farms/$(farmId)).data.ownerUid == request.auth.uid
+              existsAfter(/databases/$(database)/documents/farms/$(farmId)) &&
+              hasFarmOwnerAfter(farmId, request.auth.uid)
             ) ||
             (
               request.resource.data.role == 'MEMBER' &&
@@ -529,6 +578,7 @@ service cloud.firestore {
 
         allow delete: if isFarmOwner(farmId) &&
           memberUid != request.auth.uid &&
+          ('role' in resource.data) &&
           resource.data.role != 'OWNER';
       }
 
@@ -542,7 +592,7 @@ service cloud.firestore {
           isValidGroup(farmId, groupId) &&
           areImmutableFieldsUnchanged(['id', 'farmId']) &&
           (
-            request.resource.data.active == resource.data.active ||
+            (('active' in resource.data) && request.resource.data.active == resource.data.active) ||
             isFarmOwner(farmId)
           );
         allow delete: if false;
@@ -575,6 +625,7 @@ service cloud.firestore {
           );
         allow update: if false;
         allow delete: if isFarmMember(farmId) &&
+          ('workerId' in resource.data) && isNonEmptyString(resource.data.workerId, 128) &&
           !existsAfter(/databases/$(database)/documents/farms/$(farmId)/workers/$(resource.data.workerId));
       }
 
@@ -584,6 +635,7 @@ service cloud.firestore {
         allow create: if isFarmMember(farmId) && isValidWorkerGroupHistory(farmId);
         allow update: if false;
         allow delete: if isFarmMember(farmId) &&
+          ('workerId' in resource.data) && isNonEmptyString(resource.data.workerId, 128) &&
           !existsAfter(/databases/$(database)/documents/farms/$(farmId)/workers/$(resource.data.workerId));
       }
 
@@ -606,16 +658,20 @@ service cloud.firestore {
           isValidAttendanceDoc(farmId, docId) &&
           !isWorkerDateLocked(farmId, request.resource.data.workerId, request.resource.data.date) &&
           request.resource.data.marks.keys().hasOnly([request.auth.uid]) &&
+          (request.auth.uid in request.resource.data.marks) &&
           isValidMemberMark(request.resource.data.marks[request.auth.uid]) &&
           !('resolution' in request.resource.data);
 
         allow update: if isFarmMember(farmId) &&
           isValidAttendanceDoc(farmId, docId) &&
           areImmutableFieldsUnchanged(['farmId', 'workerId', 'date']) &&
+          ('workerId' in resource.data) && isNonEmptyString(resource.data.workerId, 128) &&
+          ('date' in resource.data) && isIsoDate(resource.data.date) &&
           !isWorkerDateLocked(farmId, resource.data.workerId, resource.data.date) &&
           (
             (
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['resolution']) &&
+              ('marks' in resource.data) && (resource.data.marks is map) &&
               request.resource.data.marks.diff(resource.data.marks).affectedKeys().hasOnly([request.auth.uid]) &&
               (request.auth.uid in request.resource.data.marks) &&
               isValidMemberMark(request.resource.data.marks[request.auth.uid])
@@ -649,9 +705,11 @@ service cloud.firestore {
 
         allow update: if isFarmMember(farmId) &&
           isValidMoneyEntry(farmId, entryId) &&
-          resource.data.deleted == false &&
+          ('deleted' in resource.data) && resource.data.deleted == false &&
           request.resource.data.deleted == true &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted']) &&
+          ('workerId' in resource.data) && isNonEmptyString(resource.data.workerId, 128) &&
+          ('date' in resource.data) && isIsoDate(resource.data.date) &&
           !isWorkerDateLocked(farmId, resource.data.workerId, resource.data.date);
 
         allow delete: if false;
@@ -669,6 +727,7 @@ service cloud.firestore {
         allow update: if isFarmMember(farmId) &&
           isValidSettlement(farmId, settlementId) &&
           areImmutableFieldsUnchanged(['id', 'farmId', 'workerId', 'weekStart', 'weekEnd']) &&
+          ('status' in resource.data) &&
           (
             (
               resource.data.status in ['NEW', 'VOIDED'] &&
@@ -694,7 +753,11 @@ service cloud.firestore {
           isValidWorkerLock(farmId, workerId) &&
           areImmutableFieldsUnchanged(['farmId', 'workerId']) &&
           (
-            request.resource.data.lockedDates.diff(resource.data.lockedDates).changedKeys().size() == 0 ||
+            (
+              ('lockedDates' in resource.data) &&
+              (resource.data.lockedDates is map) &&
+              request.resource.data.lockedDates.diff(resource.data.lockedDates).changedKeys().size() == 0
+            ) ||
             isFarmOwner(farmId)
           );
         allow delete: if false;

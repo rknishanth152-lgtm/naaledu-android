@@ -341,6 +341,14 @@ class MainActivity : ComponentActivity() {
                                                 onOpenWeeklyPay = { weekStart ->
                                                     pushRoute(NaaleduRoute.WeeklyPay(initialWeekStartIso = weekStart.toString()))
                                                 },
+                                                onOpenAttendanceForDate = { date ->
+                                                    pushRoute(
+                                                        NaaleduRoute.DailyAttendance(
+                                                            initialDateIso = date.toString(),
+                                                            startAtCheckStep = false,
+                                                        ),
+                                                    )
+                                                },
                                                 isExportingPdf = isExportingPdf,
                                                 onExportPdf = ::exportAndShareWeeklyPdf,
                                             )

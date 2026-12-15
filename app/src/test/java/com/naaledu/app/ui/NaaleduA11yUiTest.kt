@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -99,6 +100,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /**
  * CLAUDE.md §6 gate 3 — Compose UI checks on a 360dp-wide phone, fontScale 1.3, Tamil locale.
@@ -1320,6 +1322,73 @@ class NaaleduA11yUiTest {
         compose.onNodeWithTag("register_export_pdf").performClick()
         compose.waitForIdle()
         assertEquals(Fixtures.SUN, exportedRegWeek?.start)
+    }
+
+    @Test
+    fun pastDateSwitcher_step2ErrorBanner_andWeekRegisterDayJump_areAccessibleAt13xTamil() {
+        val dec14 = Fixtures.FRI
+        val dec15 = Fixtures.SAT // today in fixture
+        val failingRepo = object : com.naaledu.app.domain.repository.AttendanceRepository by FakeAttendanceRepository() {
+            override suspend fun saveDailyMarks(
+                farmId: String,
+                date: LocalDate,
+                uid: String,
+                marksByWorker: Map<String, AttendanceMark>,
+                nowEpochMs: Long,
+            ): Result<Unit> = Result.failure(RuntimeException("network error"))
+        }
+        val vm = DailyAttendanceViewModel(session(), failingRepo, UndoManager())
+        setTamilContent {
+            DailyAttendanceScreen(
+                language = AppLanguage.TAMIL,
+                initialDateIso = null,
+                startAtCheckStep = false,
+                onBackHome = {},
+                onOpenWeekRegister = {},
+                onOpenWeeklyPay = {},
+                viewModel = vm,
+            )
+        }
+
+        // Tap yesterday pill directly in the 3-day date switcher
+        val pill = compose.onNodeWithTag("att_date_pill_$dec14").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Date pill height < 48dp", pxToDp(pill.boundsInRoot.height) >= 48f)
+        compose.onNodeWithTag("att_date_pill_$dec14").performClick()
+        compose.waitForIdle()
+        assertEquals(dec14, vm.uiState.value.selectedDate)
+
+        // Change a worker's mark on past date so toWrite is non-empty, then proceed to Step 2 and attempt save -> error banner MUST appear visibly
+        vm.toggleWorkerMark("w0", AttendanceMark.HALF)
+        vm.goToCheckStep()
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.att_save)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("att_step2_error_banner").assertIsDisplayed()
+        assertEquals(dec14, vm.uiState.value.selectedDate)
+        assertEquals(dec15, vm.uiState.value.today)
+    }
+
+    @Test
+    fun weekRegister_markEditDayStrip_jumpsToExactDateWith48dpTargets() {
+        val regVm = WeekRegisterViewModel(session(), FakeAttendanceRepository())
+        var jumpedDate: LocalDate? = null
+        setTamilContent {
+            WeekRegisterScreen(
+                language = AppLanguage.TAMIL,
+                initialWeekStartIso = Fixtures.SUN.toString(),
+                onBackHome = {},
+                onOpenWeeklyPay = {},
+                onOpenAttendanceForDate = { jumpedDate = it },
+                viewModel = regVm,
+            )
+        }
+
+        // Immediately visible at the top of Week Register (no scrolling past 28 workers needed!)
+        val dayBtn = compose.onNodeWithTag("reg_edit_day_${Fixtures.MON}").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Edit day button height < 48dp", pxToDp(dayBtn.boundsInRoot.height) >= 48f)
+        compose.onNodeWithTag("reg_edit_day_${Fixtures.MON}").performClick()
+        compose.waitForIdle()
+        assertEquals(Fixtures.MON, jumpedDate)
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.naaledu.app.ui.attendance
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.naaledu.app.R
 import com.naaledu.app.data.FarmSessionSource
 import com.naaledu.app.data.FarmSessionState
@@ -173,6 +174,17 @@ class DailyAttendanceViewModel @Inject constructor(
         return true
     }
 
+    fun selectDate(date: LocalDate): Boolean {
+        val today = sessionSource.state.value.today
+        if (date.isAfter(today)) {
+            _uiState.update { it.copy(noticeRes = R.string.att_no_future) }
+            return false
+        }
+        if (date == _uiState.value.selectedDate) return true
+        changeDate(date)
+        return true
+    }
+
     private fun changeDate(newDate: LocalDate) {
         hasUnsavedDraft = false
         draftMarks.clear()
@@ -302,7 +314,10 @@ class DailyAttendanceViewModel @Inject constructor(
         }
     }
 
-    fun saveAttendance(onSaved: () -> Unit) {
+    fun saveAttendance(
+        onError: () -> Unit = {},
+        onSaved: () -> Unit,
+    ) {
         val session = sessionSource.state.value
         val farmId = session.activeFarmId ?: return
         val myUid = session.authUser?.uid ?: return
@@ -349,7 +364,7 @@ class DailyAttendanceViewModel @Inject constructor(
                     onSuccess = {
                         hasUnsavedDraft = false
                         draftMarks.clear()
-                        _uiState.update { it.copy(isSaving = false) }
+                        _uiState.update { it.copy(isSaving = false, noticeRes = null) }
                         undoManager.show(
                             messageRes = R.string.att_saved,
                             undoneMessageRes = R.string.att_undo_restored,
@@ -363,8 +378,17 @@ class DailyAttendanceViewModel @Inject constructor(
                         }
                         onSaved()
                     },
-                    onFailure = {
-                        _uiState.update { it.copy(isSaving = false, noticeRes = R.string.error_generic) }
+                    onFailure = { err ->
+                        val errorRes = if (
+                            err is FirebaseFirestoreException &&
+                            err.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                        ) {
+                            R.string.att_save_permission_error
+                        } else {
+                            R.string.att_save_failed
+                        }
+                        _uiState.update { it.copy(isSaving = false, noticeRes = errorRes) }
+                        onError()
                     },
                 )
             } finally {

@@ -45,12 +45,14 @@ internal class FakeSessionSource(initial: FarmSessionState) : FarmSessionSource 
 
 internal class FakeAttendanceRepository : AttendanceRepository {
     var lastSavedMarks: Map<String, AttendanceMark> = emptyMap()
+    val savedCalls = mutableListOf<Pair<LocalDate, Map<String, AttendanceMark>>>()
     var allAttendance: List<Attendance> = emptyList()
     override fun observeAttendanceWindow(farmId: String, windowStart: LocalDate): Flow<List<Attendance>> = emptyFlow()
     override suspend fun fetchAttendanceRange(farmId: String, start: LocalDate, end: LocalDate) = Result.success(emptyList<Attendance>())
     override suspend fun fetchAllAttendance(farmId: String) = Result.success(allAttendance.filter { it.farmId == farmId })
     override suspend fun saveDailyMarks(farmId: String, date: LocalDate, uid: String, marksByWorker: Map<String, AttendanceMark>, nowEpochMs: Long): Result<Unit> {
         lastSavedMarks = marksByWorker
+        savedCalls += date to marksByWorker
         return Result.success(Unit)
     }
     override suspend fun resolveConflict(farmId: String, attendance: Attendance, keepMark: AttendanceMark, resolverUid: String, otherUid: String, nowEpochMs: Long) =

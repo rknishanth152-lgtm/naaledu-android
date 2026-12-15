@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,6 +106,7 @@ fun WeekRegisterScreen(
     initialWeekStartIso: String?,
     onBackHome: () -> Unit,
     onOpenWeeklyPay: (LocalDate) -> Unit,
+    onOpenAttendanceForDate: (LocalDate) -> Unit = {},
     isExportingPdf: Boolean = false,
     onExportPdf: (WeekPeriod) -> Unit = {},
     viewModel: WeekRegisterViewModel = hiltViewModel(),
@@ -262,6 +267,73 @@ fun WeekRegisterScreen(
                     ) {
                         Text(stringResource(R.string.reg_next_week), style = MaterialTheme.typography.labelMedium)
                         Icon(NaaleduIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            // Quick jump strip to mark or edit any non-future day in Daily Attendance
+            // (placed above the table so 28+ worker farms can jump to any past day without scrolling,
+            // while keeping all notebook attendance cells strictly view-only)
+            val editableDays = uiState.days.filter { !it.isAfter(uiState.today) }
+            if (editableDays.isNotEmpty()) {
+                item(key = "mark_edit_day_strip", contentType = "mark_edit_day") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = NaaleduIcons.Edit,
+                                contentDescription = null,
+                                tint = NaaleduColors.PresentInk,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.reg_mark_edit_day_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NaaleduColors.InkSecondary,
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(items = editableDays, key = { it.toString() }) { day ->
+                                val isToday = day == uiState.today
+                                val cd = stringResource(
+                                    R.string.reg_mark_edit_day_cd,
+                                    DateFormatter.dayAndShortDate(day, language),
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        haptics.segmentTick()
+                                        onOpenAttendanceForDate(day)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+                                        .testTag("reg_edit_day_$day")
+                                        .semantics { contentDescription = cd },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (isToday) 1.5.dp else 1.dp,
+                                        color = if (isToday) NaaleduColors.PresentInk else NaaleduColors.BorderHairline,
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (isToday) NaaleduColors.PresentSurface else NaaleduColors.CardSurface,
+                                        contentColor = if (isToday) NaaleduColors.PresentInk else NaaleduColors.InkPrimary,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = "${DateFormatter.compactWeekday(day.dayOfWeek, language)} · ${DateFormatter.shortDate(day, language)}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

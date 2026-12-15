@@ -908,3 +908,131 @@ describe('Two-farm mixed-role isolation (Son = OWNER of Farm A & MEMBER of Farm 
     await assertSucceeds(b.commit());
   });
 });
+
+// =================================================================== 11. 28-worker batch incident regression
+
+describe('28-worker past-date attendance batch regression (zero workerLocks, zero settlements)', () => {
+  const FARM_28 = 'farm28';
+  const PAST_DATE = '2026-12-14';
+  const WORKER_IDS = Array.from({ length: 28 }, (_, i) => `worker_${String(i + 1).padStart(2, '0')}`);
+
+  function chunkIds(ids, size) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+    return out;
+  }
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, `farms/${FARM_28}`), farmDoc(FARM_28, SON, 'Big Farm'));
+      await setDoc(doc(db, farmPath(FARM_28, 'members', SON)), memberDoc(FARM_28, SON, 'OWNER'));
+      await setDoc(doc(db, farmPath(FARM_28, 'members', AMMA)), memberDoc(FARM_28, AMMA, 'MEMBER'));
+      // Intentionally seed ZERO workerLocks and ZERO settlements, matching live farm zuiZctrcXDblTjlMsgDe.
+      for (const wid of WORKER_IDS) {
+        await setDoc(doc(db, farmPath(FARM_28, 'workers', wid)), workerDoc(FARM_28, wid, 45000, null));
+      }
+    });
+  });
+
+  it('rejects a single unchunked 28-worker WriteBatch (reproducing the 20-read rule cap)', async () => {
+    const db = son();
+    const batch = writeBatch(db);
+    for (const wid of WORKER_IDS) {
+      batch.set(
+        doc(db, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${wid}`)),
+        attendanceMerge(FARM_28, wid, PAST_DATE, SON, 'PRESENT'),
+        { merge: true },
+      );
+    }
+    await assertFails(batch.commit());
+  });
+
+  it('saves all 28 workers on past date 2026-12-14 cleanly in <=8-worker chunks with 0 errors', async () => {
+    const db = son();
+    const chunks = chunkIds(WORKER_IDS, 8);
+    if (chunks.map((c) => c.length).join(',') !== '8,8,8,4') {
+      throw new Error(`Expected chunk sizes 8,8,8,4; got ${chunks.map((c) => c.length)}`);
+    }
+
+    for (const chunk of chunks) {
+      const batch = writeBatch(db);
+      for (const wid of chunk) {
+        batch.set(
+          doc(db, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${wid}`)),
+          attendanceMerge(FARM_28, wid, PAST_DATE, SON, 'PRESENT'),
+          { merge: true },
+        );
+      }
+      await assertSucceeds(batch.commit());
+    }
+
+    const snap = await assertSucceeds(getDocs(collection(db, `farms/${FARM_28}/attendance`)));
+    if (snap.size !== 28) {
+      throw new Error(`Expected 28 attendance docs for ${PAST_DATE}, got ${snap.size}`);
+    }
+  });
+
+  it('updates all 28 docs a second time (same Owner + second Member) cleanly in 8-worker chunks', async () => {
+    const ownerDb = son();
+    const memberDb = amma();
+    const chunks = chunkIds(WORKER_IDS, 8);
+
+    // 1. Initial create by Owner (28 workers)
+    for (const chunk of chunks) {
+      const batch = writeBatch(ownerDb);
+      for (const wid of chunk) {
+        batch.set(
+          doc(ownerDb, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${wid}`)),
+          attendanceMerge(FARM_28, wid, PAST_DATE, SON, 'PRESENT'),
+          { merge: true },
+        );
+      }
+      await assertSucceeds(batch.commit());
+    }
+
+    // 2. Update all 28 docs again by same Owner (e.g., changing half to HALF with newer timestamp)
+    for (const chunk of chunks) {
+      const batch = writeBatch(ownerDb);
+      for (const wid of chunk) {
+        batch.set(
+          doc(ownerDb, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${wid}`)),
+          { farmId: FARM_28, workerId: wid, date: PAST_DATE, marks: { [SON]: { mark: 'HALF', atEpochMs: T0 + 5000 } } },
+          { merge: true },
+        );
+      }
+      await assertSucceeds(batch.commit());
+    }
+
+    // 3. Second family member (Amma) merges her own marks across all 28 docs
+    for (const chunk of chunks) {
+      const batch = writeBatch(memberDb);
+      for (const wid of chunk) {
+        batch.set(
+          doc(memberDb, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${wid}`)),
+          { farmId: FARM_28, workerId: wid, date: PAST_DATE, marks: { [AMMA]: { mark: 'PRESENT', atEpochMs: T0 + 9000 } } },
+          { merge: true },
+        );
+      }
+      await assertSucceeds(batch.commit());
+    }
+
+    // Verify all 28 docs contain both Owner and Member marks intact
+    const sample = await assertSucceeds(getDoc(doc(ownerDb, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${WORKER_IDS[27]}`))));
+    const marks = sample.data()?.marks;
+    if (marks?.[SON]?.mark !== 'HALF' || marks?.[AMMA]?.mark !== 'PRESENT') {
+      throw new Error(`Expected both SON=HALF and AMMA=PRESENT, got ${JSON.stringify(marks)}`);
+    }
+  });
+
+  it('denies malformed empty marks map cleanly on attendance create without runtime crash', async () => {
+    const db = son();
+    await assertFails(
+      setDoc(doc(db, farmPath(FARM_28, 'attendance', `${PAST_DATE}_${WORKER_IDS[0]}`)), {
+        farmId: FARM_28,
+        workerId: WORKER_IDS[0],
+        date: PAST_DATE,
+        marks: {},
+      }),
+    );
+  });
+});

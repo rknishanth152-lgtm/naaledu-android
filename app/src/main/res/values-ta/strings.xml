@@ -105,7 +105,12 @@
     <string name="att_half_today">இன்று அரை நாள்</string>
     <string name="att_absent_today">இன்று வரவில்லை</string>
     <string name="att_save">வருகையைச் சேமி</string>
+    <string name="att_saving">சேமிக்கிறது…</string>
     <string name="att_saved">வருகை சேமிக்கப்பட்டது</string>
+    <string name="att_save_failed">வருகையைச் சேமிக்க முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="att_save_permission_error">வருகையைச் சேமிக்க முடியவில்லை. சில நாட்கள் பூட்டப்பட்டிருக்கலாம் அல்லது அனுமதி மாறியிருக்கலாம்.</string>
+    <string name="att_past_date_banner">முந்தைய நாள் பதிவு: %1$s</string>
+    <string name="att_jump_today">இன்று</string>
     <string name="att_no_future">வரும் நாட்களுக்குக் குறிக்க முடியாது.</string>
     <string name="att_no_last_day">கடந்த 14 நாட்களில் வேலை நாள் இல்லை.</string>
     <string name="att_locked_confirm">%1$s-க்கு இந்த வாரச் சம்பளம் கொடுத்தாச்சு. இந்த நாளை மாற்றினால் சம்பளம் %2$s மாறும். தொடரவா?</string>
@@ -202,6 +207,8 @@
     <string name="reg_people_came">வந்தவர்கள்</string>
     <string name="reg_legend">X வந்தார் · ½ அரை நாள் · – வரவில்லை</string>
     <string name="reg_pay_link">இந்த நாட்கள் %1$s வாரச் சம்பளத்தில் சேரும்</string>
+    <string name="reg_mark_edit_day_label">நாள் குறி / மாற்று</string>
+    <string name="reg_mark_edit_day_cd">%1$s வருகையைக் குறிக்கவும் அல்லது மாற்றவும்</string>
 
     <!-- Workers & Groups -->
     <string name="wg_title">ஆட்கள் &amp; குழுக்கள்</string>

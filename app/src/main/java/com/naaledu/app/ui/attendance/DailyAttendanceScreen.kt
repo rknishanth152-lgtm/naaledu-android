@@ -63,8 +63,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -179,15 +181,22 @@ fun DailyAttendanceScreen(
                         )
                     } else {
                         PrimaryBottomButton(
-                            text = stringResource(R.string.att_save),
+                            text = stringResource(
+                                if (uiState.isSaving) R.string.att_saving else R.string.att_save,
+                            ),
                             enabled = !uiState.isSaving,
                             icon = NaaleduIcons.Check,
                             containerColor = NaaleduColors.PresentInk,
                             onClick = {
-                                viewModel.saveAttendance {
-                                    haptics.confirm()
-                                    onBackHome()
-                                }
+                                viewModel.saveAttendance(
+                                    onSaved = {
+                                        haptics.confirm()
+                                        onBackHome()
+                                    },
+                                    onError = {
+                                        haptics.reject()
+                                    },
+                                )
                             },
                         )
                     }
@@ -219,6 +228,9 @@ fun DailyAttendanceScreen(
                     onNextDay = {
                         if (viewModel.nextDay()) haptics.segmentTick() else haptics.reject()
                     },
+                    onSelectDate = { date ->
+                        if (viewModel.selectDate(date)) haptics.segmentTick() else haptics.reject()
+                    },
                     onSameAsLastDay = {
                         if (viewModel.applySameAsLastWorkingDay()) haptics.confirm() else haptics.reject()
                     },
@@ -237,6 +249,7 @@ fun DailyAttendanceScreen(
             } else {
                 AttendanceStep2Content(
                     uiState = uiState,
+                    language = language,
                     contentPadding = innerPadding,
                     onResolveConflict = { item, mark ->
                         haptics.confirm()
@@ -293,6 +306,7 @@ private fun AttendanceStep1Content(
     contentPadding: PaddingValues,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
+    onSelectDate: (LocalDate) -> Unit,
     onSameAsLastDay: () -> Unit,
     onEveryoneCame: () -> Unit,
     onToggleMark: (String, AttendanceMark) -> Unit,
@@ -309,7 +323,7 @@ private fun AttendanceStep1Content(
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Date selector row
+        // Thumb-friendly 3-day date switcher (< Sun 13 Dec | Mon 14 Dec | Tue 15 Dec >)
         item(key = "date_bar", contentType = "header") {
             DateSelectorBar(
                 selectedDate = uiState.selectedDate,
@@ -318,6 +332,7 @@ private fun AttendanceStep1Content(
                 language = language,
                 onPrevDay = onPrevDay,
                 onNextDay = onNextDay,
+                onSelectDate = onSelectDate,
             )
         }
 
@@ -478,57 +493,184 @@ private fun DateSelectorBar(
     language: AppLanguage,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
+    onSelectDate: (LocalDate) -> Unit,
 ) {
     val reduceMotion = rememberReduceMotion()
-    Surface(
-        color = NaaleduColors.PaperSubtle,
-        shape = RoundedCornerShape(16.dp),
+    // Sliding 3-day window anchored at `today` when viewing today/yesterday, or centered around older dates.
+    val windowEnd = remember(selectedDate, today) {
+        val candidate = selectedDate.plusDays(1)
+        if (candidate.isAfter(today)) today else candidate
+    }
+    val visibleDays = remember(windowEnd) {
+        listOf(windowEnd.minusDays(2), windowEnd.minusDays(1), windowEnd)
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.animateContentSize(NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ExpandSpring)),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            color = NaaleduColors.PaperSubtle,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, NaaleduColors.BorderHairline),
         ) {
-            IconButton(
-                onClick = onPrevDay,
-                modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    imageVector = NaaleduIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.att_prev_day),
-                    tint = NaaleduColors.InkPrimary,
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = DateFormatter.dayAndShortDate(selectedDate, language),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = NaaleduColors.InkPrimary,
-                )
-                if (selectedDate == today) {
-                    Text(
-                        text = stringResource(R.string.common_today),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NaaleduColors.PresentInk,
+                IconButton(
+                    onClick = onPrevDay,
+                    modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = NaaleduIcons.ChevronLeft,
+                        contentDescription = stringResource(R.string.att_prev_day),
+                        tint = NaaleduColors.InkPrimary,
+                    )
+                }
+
+                visibleDays.forEach { day ->
+                    val isSelected = day == selectedDate
+                    val isDayToday = day == today
+                    val bg by animateColorAsState(
+                        targetValue = if (isSelected) NaaleduColors.PresentInk else NaaleduColors.CardSurface,
+                        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                        label = "date_pill_bg",
+                    )
+                    val border by animateColorAsState(
+                        targetValue = when {
+                            isSelected -> NaaleduColors.PresentInk
+                            isDayToday -> NaaleduColors.PresentInk.copy(alpha = 0.4f)
+                            else -> NaaleduColors.BorderHairline
+                        },
+                        animationSpec = NaaleduMotion.orSnap(reduceMotion, NaaleduMotion.ColorEffectFast),
+                        label = "date_pill_border",
+                    )
+                    val primaryInk = if (isSelected) NaaleduColors.CardSurface else NaaleduColors.InkPrimary
+                    val secondaryInk = when {
+                        isSelected -> NaaleduColors.PresentSurface
+                        isDayToday -> NaaleduColors.PresentInk
+                        else -> NaaleduColors.InkMuted
+                    }
+                    val pillCd = DateFormatter.dayAndShortDate(day, language)
+
+                    Surface(
+                        color = bg,
+                        shape = NaaleduShape.Segment,
+                        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = MinTouchTarget)
+                            .testTag("att_date_pill_$day")
+                            .clip(NaaleduShape.Segment)
+                            .clickable(role = Role.Tab) { onSelectDate(day) }
+                            .semantics {
+                                contentDescription = pillCd
+                                selected = isSelected
+                            },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            BasicText(
+                                text = DateFormatter.compactWeekday(day.dayOfWeek, language),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = secondaryInk,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                autoSize = TextAutoSize.StepBased(
+                                    minFontSize = 10.sp,
+                                    maxFontSize = 12.sp,
+                                    stepSize = 0.5.sp,
+                                ),
+                            )
+                            BasicText(
+                                text = DateFormatter.shortDate(day, language),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = primaryInk,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                    textAlign = TextAlign.Center,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                autoSize = TextAutoSize.StepBased(
+                                    minFontSize = 10.sp,
+                                    maxFontSize = 13.sp,
+                                    stepSize = 0.5.sp,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onNextDay,
+                    enabled = canGoNext,
+                    modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = NaaleduIcons.ChevronRight,
+                        contentDescription = stringResource(R.string.att_next_day),
+                        tint = if (canGoNext) NaaleduColors.InkPrimary else NaaleduColors.BorderHairline,
                     )
                 }
             }
-            IconButton(
-                onClick = onNextDay,
-                enabled = canGoNext,
-                modifier = Modifier.defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget),
+        }
+
+        if (selectedDate != today) {
+            Surface(
+                color = NaaleduColors.AdvanceSurface,
+                shape = NaaleduShape.Segment,
+                border = BorderStroke(1.dp, NaaleduColors.AdvanceInk.copy(alpha = 0.35f)),
             ) {
-                Icon(
-                    imageVector = NaaleduIcons.ChevronRight,
-                    contentDescription = stringResource(R.string.att_next_day),
-                    tint = if (canGoNext) NaaleduColors.InkPrimary else NaaleduColors.BorderHairline,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = NaaleduIcons.Calendar,
+                        contentDescription = null,
+                        tint = NaaleduColors.AdvanceInk,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.att_past_date_banner,
+                            DateFormatter.dayAndShortDate(selectedDate, language),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NaaleduColors.AdvanceInk,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { onSelectDate(today) },
+                        modifier = Modifier.defaultMinSize(minHeight = MinTouchTarget),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.att_jump_today),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NaaleduColors.AdvanceInk,
+                        )
+                    }
+                }
             }
         }
     }
@@ -813,6 +955,7 @@ private fun RollCallMarkKey(
 @Composable
 private fun AttendanceStep2Content(
     uiState: DailyAttendanceUiState,
+    language: AppLanguage,
     contentPadding: PaddingValues,
     onResolveConflict: (AttendanceConflictItem, AttendanceMark) -> Unit,
 ) {
@@ -825,6 +968,74 @@ private fun AttendanceStep2Content(
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Prominent error banner — saveAttendance NEVER fails silently
+        uiState.noticeRes?.let { res ->
+            if (uiState.lockedWorkerAlertName == null) {
+                Surface(
+                    color = NaaleduColors.CutSurface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.5.dp, NaaleduColors.CutInk),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("att_step2_error_banner")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = NaaleduIcons.Warning,
+                            contentDescription = null,
+                            tint = NaaleduColors.CutInk,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = stringResource(res),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NaaleduColors.CutInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Clear date confirmation pill when saving a past unlocked date
+        if (uiState.selectedDate != uiState.today) {
+            Surface(
+                color = NaaleduColors.AdvanceSurface,
+                shape = NaaleduShape.Segment,
+                border = BorderStroke(1.dp, NaaleduColors.AdvanceInk.copy(alpha = 0.35f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = NaaleduIcons.Calendar,
+                        contentDescription = null,
+                        tint = NaaleduColors.AdvanceInk,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.att_past_date_banner,
+                            DateFormatter.dayAndShortDate(uiState.selectedDate, language),
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NaaleduColors.AdvanceInk,
+                    )
+                }
+            }
+        }
         // 3 big counts: Present / Half day / Absent
         Row(
             modifier = Modifier

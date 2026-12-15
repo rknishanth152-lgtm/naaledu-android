@@ -462,7 +462,8 @@ class FarmRepositoryImpl @Inject constructor(
         if (distinctIds.isEmpty()) {
             groupRef.update("active", false).awaitResult()
         } else {
-            val chunks = distinctIds.chunked(400)
+            // Chunk to <= 8 workers per WriteBatch to stay well under Firestore's 20-read rule cap.
+            val chunks = distinctIds.chunked(MAX_WORKERS_PER_BATCH)
             chunks.forEachIndexed { idx, chunk ->
                 val batch = firestore.batch()
                 if (idx == 0) {
@@ -625,7 +626,8 @@ class FarmRepositoryImpl @Inject constructor(
         }
 
         val workersCol = firestore.collection("farms").document(farmId).collection("workers")
-        distinctIds.chunked(400).forEach { chunk ->
+        // Chunk to <= 8 workers per WriteBatch so multi-worker batches stay well under Firestore's 20-read rule cap.
+        distinctIds.chunked(MAX_WORKERS_PER_BATCH).forEach { chunk ->
             val batch = firestore.batch()
             chunk.forEach { workerId ->
                 batch.update(workersCol.document(workerId), "groupId", cleanGroupId)
@@ -819,7 +821,7 @@ class FarmRepositoryImpl @Inject constructor(
                 .getOrElse { runCatching { photoRef.get(Source.CACHE).awaitResult().exists() }.getOrDefault(false) }
 
             val totalOps = 1 + wageDocs.size + groupDocs.size + if (photoExists) 1 else 0
-            if (totalOps <= 450) {
+            if (totalOps <= MAX_HARD_DELETE_BATCH_OPS) {
                 val batch = firestore.batch()
                 batch.delete(workerRef)
                 wageDocs.forEach { batch.delete(it.reference) }
@@ -843,5 +845,7 @@ class FarmRepositoryImpl @Inject constructor(
 
     companion object {
         const val INVITE_TTL_MS: Long = 24L * 60L * 60L * 1000L
+        const val MAX_WORKERS_PER_BATCH: Int = 8
+        const val MAX_HARD_DELETE_BATCH_OPS: Int = 16
     }
 }

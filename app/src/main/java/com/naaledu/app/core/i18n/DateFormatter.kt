@@ -44,6 +44,15 @@ object DateFormatter {
         DayOfWeek.FRIDAY to "வெள்ளி",
         DayOfWeek.SATURDAY to "சனி",
     )
+    private val TA_DAYS_COMPACT = mapOf(
+        DayOfWeek.SUNDAY to "ஞாயி",
+        DayOfWeek.MONDAY to "திங்",
+        DayOfWeek.TUESDAY to "செவ்",
+        DayOfWeek.WEDNESDAY to "புதன்",
+        DayOfWeek.THURSDAY to "வியா",
+        DayOfWeek.FRIDAY to "வெள்",
+        DayOfWeek.SATURDAY to "சனி",
+    )
 
     private val TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
@@ -82,6 +91,13 @@ object DateFormatter {
         }
         return "$day, ${shortDate(date, language)}"
     }
+
+    fun compactWeekday(dayOfWeek: DayOfWeek, language: AppLanguage): String =
+        if (language == AppLanguage.TAMIL) {
+            TA_DAYS_COMPACT[dayOfWeek].orEmpty()
+        } else {
+            EN_DAYS_SHORT[dayOfWeek].orEmpty()
+        }
 
     fun weekRange(start: LocalDate, end: LocalDate, language: AppLanguage): String =
         "${shortDate(start, language)} – ${shortDate(end, language)}"
