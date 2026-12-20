@@ -1,0 +1,39 @@
+name: Bug report
+description: Something is wrong or broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Screen
+      options: [Home, Daily attendance, Give / Cut money, Weekly Pay, Week register, Workers & Groups, Settings / Family, Onboarding / Join, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings → Apps → Naaledu → version
+      placeholder: "1.1.0"
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: "vivo V2404, Android 15"
+  - type: dropdown
+    id: lang
+    attributes:
+      label: App language
+      options: [English, தமிழ்]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or notes
+      description: Please hide real worker names and amounts.

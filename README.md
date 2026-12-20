@@ -9,7 +9,9 @@
   <img alt="Firebase Spark" src="https://img.shields.io/badge/Firebase-Spark%20plan%20(%240)-B45309?style=flat-square&logo=firebase&logoColor=white">
   <img alt="Offline first" src="https://img.shields.io/badge/Works-offline-57534E?style=flat-square">
   <img alt="Bilingual" src="https://img.shields.io/badge/EN%20%7C%20%E0%AE%A4%E0%AE%AE%E0%AE%BF%E0%AE%B4%E0%AF%8D-bilingual-0E7490?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-181715?style=flat-square">
+  <a href="https://github.com/rknishanth152-lgtm/naaledu-android/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/rknishanth152-lgtm/naaledu-android?style=flat-square&color=181715&label=release"></a>
+  <a href="https://github.com/rknishanth152-lgtm/naaledu-android/actions/workflows/android.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/rknishanth152-lgtm/naaledu-android/android.yml?branch=master&style=flat-square&label=CI"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-166534?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -18,18 +20,26 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/rknishanth152-lgtm/naaledu-android/releases/latest"><img src="docs/brand/download-apk.svg" width="300" alt="Download the latest Naaledu APK"></a>
+</p>
+
+<p align="center">
   <a href="#screenshots">Screenshots</a> ·
   <a href="#the-weekly-rhythm">How it works</a> ·
   <a href="#features">Features</a> ·
   <a href="#design-system-sunlit-field-ledger">Design system</a> ·
   <a href="#architecture">Architecture</a> ·
-  <a href="#build--run">Build</a>
+  <a href="#build--run">Build</a> ·
+  <a href="#contributing">Contribute</a>
 </p>
 
 ---
 
 ## <img src="docs/brand/icons/why.svg" width="32" align="absmiddle"> Why Naaledu
 
+<table><tr>
+<td width="38%" align="center" valign="top"><img src="docs/brand/demo.gif" width="300" alt="A tour of Naaledu: home, attendance, money, weekly pay, register, workers and summary"></td>
+<td valign="top">
 On small farms in Tamil Nadu, day labour is still tracked in a paper notebook. Someone writes down who came, who left at noon, who took ₹500 for a hospital visit, and on Saturday the family adds it all up and pays in cash. The notebook gets wet, pages go missing, and two family members often remember the same day differently.
 
 Naaledu keeps that same notebook habit and makes it **shared, exact and calm**:
@@ -41,6 +51,9 @@ Naaledu keeps that same notebook habit and makes it **shared, exact and calm**:
 
 > **Who it's for:** the farm owner and family members who run the daily roll call and pay wages.
 > **Not for:** workers themselves (there is no worker login), crop or plot tracking, or bank/UPI payments.
+
+</td>
+</tr></table>
 
 ---
 
@@ -345,6 +358,14 @@ The images in [`docs/screenshots`](docs/screenshots) come from [`ReadmeScreensho
 
 ---
 
+## <img src="docs/brand/icons/workers.svg" width="32" align="absmiddle"> Contributing
+
+Contributions are welcome, from fixing a Tamil string to improving sync. Start with an issue labelled [**good first issue**](https://github.com/rknishanth152-lgtm/naaledu-android/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), and read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and house rules. Found a bug? [Open an issue](https://github.com/rknishanth152-lgtm/naaledu-android/issues/new/choose).
+
+If Naaledu is useful or interesting to you, a star on GitHub helps other farm families and developers find it.
+
+---
+
 ## <img src="docs/brand/icons/credits.svg" width="32" align="absmiddle"> Credits
 
 - Fonts: [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) and [Noto Sans Tamil](https://fonts.google.com/noto/specimen/Noto+Sans+Tamil), both SIL Open Font License 1.1 (see [`third_party/fonts`](third_party/fonts))
@@ -352,4 +373,4 @@ The images in [`docs/screenshots`](docs/screenshots) come from [`ReadmeScreensho
 
 <p align="center"><sub>Made for the families who still keep the notebook. நன்றி.</sub></p>
 
-<p align="center"><sub>© 2026 Naaledu. All rights reserved. No open-source licence has been chosen yet.</sub></p>
+<p align="center"><sub>Released under the <a href="LICENSE">MIT License</a>.</sub></p>
