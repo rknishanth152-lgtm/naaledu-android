@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="216" height="216">
+  <defs>
+    <radialGradient id="bg" cx="44" cy="32" r="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1E7A42"/><stop offset="0.55" stop-color="#166534"/><stop offset="1" stop-color="#104E28"/>
+    </radialGradient>
+    <linearGradient id="tick" x1="42" y1="62" x2="78.2" y2="36.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D97706"/><stop offset="1" stop-color="#EAB308"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bg)" d="M24,2H84A22,22 0 0 1 106,24V84A22,22 0 0 1 84,106H24A22,22 0 0 1 2,84V24A22,22 0 0 1 24,2Z"/>
+  <g transform="translate(54 54) scale(1.32) translate(-54 -54)">
+    <path fill="#FAF6EE" d="M37,30H65.5A6.5,6.5 0 0 1 72,36.5V71.5A6.5,6.5 0 0 1 65.5,78H37A4,4 0 0 1 33,74V34A4,4 0 0 1 37,30Z"/>
+    <path fill="#EAE1D0" d="M37,30H39.5V78H37A4,4 0 0 1 33,74V34A4,4 0 0 1 37,30Z"/>
+    <path fill="none" stroke="#CFC5B2" stroke-width="1.2" d="M39.5,30V78"/>
+    <path fill="none" stroke="#D6CEC0" stroke-width="2.2" stroke-linecap="round" d="M44.5,39.5H57.5M44.5,69.5H64"/>
+    <path fill="url(#tick)" d="M44.8,51.0C47.4,53.8 49.2,56.0 50.6,57.6C55.6,48.2 65.0,40.4 78.2,36.6C71.2,46.8 62.6,56.6 53.2,64.2C51.5,65.5 49.3,65.3 48.0,63.8C45.8,61.1 43.2,57.8 41.0,54.8A2.69,2.69 0 0 1 44.8,51.0Z"/>
+  </g>
+</svg>

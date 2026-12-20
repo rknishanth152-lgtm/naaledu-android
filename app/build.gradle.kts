@@ -62,6 +62,11 @@ android {
         // Robolectric Compose UI tests (360dp / fontScale 1.3 / ta) need merged resources.
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            // README screenshots: ./gradlew testDebugUnitTest -PreadmeShots --tests "*ReadmeScreenshotTest*"
+            if (project.hasProperty("readmeShots")) {
+                test.systemProperty("naaledu.readmeShots", rootProject.file("docs/screenshots").absolutePath)
+                test.outputs.upToDateWhen { false }
+            }
             // Robolectric 4.18 URL-encodes a space in user.home ("C:\Users\A B" -> "A%20B") and then
             // cannot open its own android-all runtime jar. Give the test JVM a space-free home when needed;
             // Robolectric downloads/caches its runtime under <that home>/.m2. See BUILD_NOTES.md (Run 3).
