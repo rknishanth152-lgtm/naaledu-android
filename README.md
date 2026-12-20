@@ -18,17 +18,17 @@
 </p>
 
 <p align="center">
-  <a href="#-screenshots">Screenshots</a> ·
-  <a href="#-the-weekly-rhythm">How it works</a> ·
-  <a href="#-features">Features</a> ·
-  <a href="#-design-system--sunlit-field-ledger">Design system</a> ·
-  <a href="#-architecture">Architecture</a> ·
-  <a href="#-build--run">Build</a>
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#the-weekly-rhythm">How it works</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#design-system-sunlit-field-ledger">Design system</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#build--run">Build</a>
 </p>
 
 ---
 
-## 🌾 Why Naaledu
+## <img src="docs/brand/icons/why.svg" width="32" align="absmiddle"> Why Naaledu
 
 On small farms in Tamil Nadu, day labour is still tracked in a paper notebook. Someone writes down who came, who left at noon, who took ₹500 for a hospital visit, and on Saturday the family adds it all up and pays in cash. The notebook gets wet, pages go missing, and two family members often remember the same day differently.
 
@@ -44,7 +44,7 @@ Naaledu keeps that same notebook habit and makes it **shared, exact and calm**:
 
 ---
 
-## 📱 Screenshots
+## <img src="docs/brand/icons/screenshots.svg" width="32" align="absmiddle"> Screenshots
 
 > All screenshots are rendered from the real app screens with sample data (no real people).
 
@@ -73,47 +73,47 @@ Naaledu keeps that same notebook habit and makes it **shared, exact and calm**:
 
 ---
 
-## 🔁 The weekly rhythm
+## <img src="docs/brand/icons/rhythm.svg" width="32" align="absmiddle"> The weekly rhythm
 
 ```mermaid
 flowchart LR
-    A["☀️ Every morning<br/>Who came today?"] --> B["✅ Check and save<br/>fix any disagreement"]
-    B --> C["💵 During the week<br/>Extra · Cut · Advance"]
+    A["Every morning<br/>Who came today?"] --> B["Check and save<br/>fix any disagreement"]
+    B --> C["During the week<br/>Extra · Cut · Advance"]
     C --> A
-    C --> D["🗓️ Saturday<br/>Weekly Pay"]
-    D --> E["🔒 Mark as paid<br/>week is locked"]
-    E --> F["📒 Week register<br/>&amp; PDF for the record"]
+    C --> D["Saturday<br/>Weekly Pay"]
+    D --> E["Mark as paid<br/>week is locked"]
+    E --> F["Week register<br/>&amp; PDF for the record"]
 ```
 
 | Step | What the user does | What Naaledu does |
 |---|---|---|
-| **1. Roll call** | Taps ✓ or ½ next to each name, or **Same as 13 Nov** / **Everyone came** | Copies the last working day (skips empty Sundays/holidays), saves even offline |
+| **1. Roll call** | Taps the tick or ½ next to each name, or **Same as 13 Nov** / **Everyone came** | Copies the last working day (skips empty Sundays/holidays), saves even offline |
 | **2. Check and save** | Reviews present / half / absent counts | Shows an orange **Records disagree** card if two family members marked differently |
 | **3. Money** | Picks a worker → Extra / Cut / Advance → amount → reason | Asks *"Is this the same?"* if another member added the same amount within the hour |
 | **4. Saturday** | Opens Weekly Pay, expands a worker, taps **Mark as paid** | Calculates wages + extras − cuts − advances, rounds only the final total, locks the week |
 
 ---
 
-## ✨ Features
+## <img src="docs/brand/icons/features.svg" width="32" align="absmiddle"> Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
 
-### 🗒️ Daily attendance
+### <img src="docs/brand/icons/attendance.svg" width="26" align="absmiddle"> Daily attendance
 - Two steps: **Who came today?** → **Check and save**
 - Present, half day or absent, grouped by team
 - **Same as last working day** button that shows the date it copies
 - Mark past dates without leaving the screen
 - 5-second **Undo** after every save
 
-### 💵 Give / Cut money
+### <img src="docs/brand/icons/money.svg" width="26" align="absmiddle"> Give / Cut money
 - **Extra** (overtime, bonus, tea/food), **Cut** (came late, left early, damage), **Advance** (family need, medical)
 - Quick amounts ₹50 · ₹100 · ₹200 · ₹500 plus a large numpad
 - Works on absent days: no friction for an advance, a soft notice for extra/cut
 - Duplicate guard across family phones
 
-### 🗓️ Weekly Pay
+### <img src="docs/brand/icons/weekly-pay.svg" width="26" align="absmiddle"> Weekly Pay
 - One card per worker: days, wage lines, extras, cuts, advances, carry-over
 - Mid-week wage changes split into separate lines
 - Negative weeks carry forward instead of showing a negative payout
@@ -122,19 +122,19 @@ flowchart LR
 </td>
     <td width="50%" valign="top">
 
-### 📒 Week register
+### <img src="docs/brand/icons/register.svg" width="26" align="absmiddle"> Week register
 - The notebook grid: `X` present, `½` half, `–` absent
 - **Strictly view-only.** Edits always go through the attendance screen
 - Notebook-style weekly PDF export from Farm Summary
 
-### 👥 Workers, groups & family
+### <img src="docs/brand/icons/workers.svg" width="26" align="absmiddle"> Workers, groups & family
 - Each worker has their own daily wage (append-only history, past weeks never change)
 - 5-step **Add worker** wizard: photo → name → gender → group → wage
 - On-device photo compression (256 px WebP, ≤ 40 KB) stored without Cloud Storage
 - Optional groups with six colour rings
 - Invite family phones by **QR code**, with owner vs member permissions
 
-### 🌐 Built for the field
+### <img src="docs/brand/icons/offline.svg" width="26" align="absmiddle"> Built for the field
 - **Offline first:** 100 MB Firestore cache, syncs when the signal returns
 - **EN | தமிழ்** switch per phone, instant, without restarting the screen
 - Multiple farms per account with a farm switcher
@@ -146,7 +146,7 @@ flowchart LR
 
 ---
 
-## 🎨 Design system: Sunlit Field Ledger
+## <img src="docs/brand/icons/design.svg" width="32" align="absmiddle"> Design system: Sunlit Field Ledger
 
 <p align="center"><img src="docs/brand/design-system.png" alt="Sunlit Field Ledger design tokens" width="100%"></p>
 
@@ -168,12 +168,12 @@ Every state is shown with **colour + icon + text** together, so it never relies 
 
 | State | Ink | Surface | Used for |
 |---|---|---|---|
-| ✓ Present / Add / Done | `#166534` | `#E3F5E9` | Present marks, primary CTAs, extras |
-| ◐ Half day | `#8F4700` (fill `#B45309`) | `#FEF0C7` | Half-day marks |
-| − Cut | `#B42318` | `#FEECEB` | Deductions, delete |
-| ₹ Advance / Weekly Pay | `#1849A9` | `#E8F0FE` | Advances, pay, family invites |
-| ⚠ Conflict / Unsynced | `#B53B08` | `#FFF0E5` | Records disagree, pending sync |
-| ○ Absent / Locked / Inactive | `#57534E` | `#EFECE6` | Absent, paid & locked weeks |
+| <img src="docs/brand/icons/state-present.svg" width="18" align="absmiddle"> Present / Add / Done | `#166534` | `#E3F5E9` | Present marks, primary CTAs, extras |
+| <img src="docs/brand/icons/state-half.svg" width="18" align="absmiddle"> Half day | `#8F4700` (fill `#B45309`) | `#FEF0C7` | Half-day marks |
+| <img src="docs/brand/icons/state-cut.svg" width="18" align="absmiddle"> Cut | `#B42318` | `#FEECEB` | Deductions, delete |
+| <img src="docs/brand/icons/state-advance.svg" width="18" align="absmiddle"> Advance / Weekly Pay | `#1849A9` | `#E8F0FE` | Advances, pay, family invites |
+| <img src="docs/brand/icons/state-conflict.svg" width="18" align="absmiddle"> Conflict / Unsynced | `#B53B08` | `#FFF0E5` | Records disagree, pending sync |
+| <img src="docs/brand/icons/state-absent.svg" width="18" align="absmiddle"> Absent / Locked / Inactive | `#57534E` | `#EFECE6` | Absent, paid & locked weeks |
 
 **Group rings:** Violet `#6D28D9` · Teal `#0E7490` · Orchid `#A21CAF` · Bronze `#7A5C00` · Umber `#7C2D12` · Slate `#1E293B`
 
@@ -200,7 +200,7 @@ Custom duotone vector set in [`res/drawable`](app/src/main/res/drawable): 24 dp 
 
 ---
 
-## 🧮 Money rules
+## <img src="docs/brand/icons/money-rules.svg" width="32" align="absmiddle"> Money rules
 
 All money is stored as **`Long` paise** (`₹1 = 100`). No floating point anywhere.
 
@@ -216,7 +216,7 @@ To pay = Σ day wages + Extras − Cuts − Advances − Carried in + Adjustment
 
 ---
 
-## 🏗️ Architecture
+## <img src="docs/brand/icons/architecture.svg" width="32" align="absmiddle"> Architecture
 
 ```mermaid
 flowchart TB
@@ -268,7 +268,7 @@ firebase/
 
 ---
 
-## 🧰 Tech stack
+## <img src="docs/brand/icons/stack.svg" width="32" align="absmiddle"> Tech stack
 
 | Layer | Choice |
 |---|---|
@@ -286,7 +286,7 @@ firebase/
 
 ---
 
-## 🚀 Build & run
+## <img src="docs/brand/icons/build.svg" width="32" align="absmiddle"> Build & run
 
 **Requirements:** Android Studio (with its bundled JBR 21), Android SDK 37, and a device or emulator on Android 11+.
 
@@ -317,7 +317,7 @@ The release build is R8-shrunk and currently signed with the debug keystore (reg
 
 ---
 
-## ✅ Quality gates
+## <img src="docs/brand/icons/quality.svg" width="32" align="absmiddle"> Quality gates
 
 | Gate | Command |
 |---|---|
@@ -337,7 +337,7 @@ The images in [`docs/screenshots`](docs/screenshots) come from [`ReadmeScreensho
 
 ---
 
-## 🧭 Scope
+## <img src="docs/brand/icons/scope.svg" width="32" align="absmiddle"> Scope
 
 **In v1:** attendance, Extra / Cut / Advance, Saturday cash settlement, view-only register, workers, groups, family phones, EN | தமிழ், weekly PDF.
 
@@ -345,19 +345,7 @@ The images in [`docs/screenshots`](docs/screenshots) come from [`ReadmeScreensho
 
 ---
 
-## 📄 Docs in this repo
-
-| File | What's inside |
-|---|---|
-| [`CLAUDE.md`](CLAUDE.md) | The engineering & UX contract: stack, design rules, money math, sync invariants |
-| [`HANDOFF.md`](HANDOFF.md) | Release history and verification notes, run by run |
-| [`BUILD_NOTES.md`](BUILD_NOTES.md) | Exact library versions and build environment notes |
-| [`SECURITY-AUDIT.md`](SECURITY-AUDIT.md) | Security review of rules and client |
-| [`COMPOSE-AUDIT-REPORT.md`](COMPOSE-AUDIT-REPORT.md) | Compose performance & state audit |
-
----
-
-## 🙏 Credits
+## <img src="docs/brand/icons/credits.svg" width="32" align="absmiddle"> Credits
 
 - Fonts: [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) and [Noto Sans Tamil](https://fonts.google.com/noto/specimen/Noto+Sans+Tamil), both SIL Open Font License 1.1 (see [`third_party/fonts`](third_party/fonts))
 - Built with Jetpack Compose, Firebase, Hilt, Coil and ZXing

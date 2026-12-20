@@ -69,7 +69,7 @@ android {
             }
             // Robolectric 4.18 URL-encodes a space in user.home ("C:\Users\A B" -> "A%20B") and then
             // cannot open its own android-all runtime jar. Give the test JVM a space-free home when needed;
-            // Robolectric downloads/caches its runtime under <that home>/.m2. See BUILD_NOTES.md (Run 3).
+            // Robolectric downloads/caches its runtime under <that home>/.m2.
             val realHome = System.getProperty("user.home")
             if (realHome.contains(' ')) {
                 val testHome = rootProject.layout.projectDirectory.dir(".gradle/test-home").asFile

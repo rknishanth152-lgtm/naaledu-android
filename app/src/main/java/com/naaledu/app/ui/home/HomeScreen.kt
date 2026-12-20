@@ -181,7 +181,7 @@ fun HomeScreen(
                 },
             )
 
-            // 2x2 tactile tile grid (4 main choices max, AGENTS.md §3)
+            // 2x2 tactile tile grid (4 main choices max)
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier

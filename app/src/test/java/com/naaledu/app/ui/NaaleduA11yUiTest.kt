@@ -103,7 +103,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
- * CLAUDE.md §6 gate 3 — Compose UI checks on a 360dp-wide phone, fontScale 1.3, Tamil locale.
+ * Accessibility gate — Compose UI checks on a 360dp-wide phone, fontScale 1.3, Tamil locale.
  *
  * Runs on the JVM via Robolectric (native graphics, so Noto Sans Tamil is really measured).
  * Screens get hand-built ViewModels over in-memory fakes (no Hilt / Firebase).

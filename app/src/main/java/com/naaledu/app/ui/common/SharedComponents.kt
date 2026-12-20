@@ -71,7 +71,7 @@ import com.naaledu.app.domain.model.GroupColor
 import com.naaledu.app.domain.repository.SyncStatus
 import java.time.LocalDate
 
-/** 3-across on <480dp phones, 4-across on >=480dp displays (CLAUDE.md §3). */
+/** 3-across on <480dp phones, 4-across on >=480dp displays. */
 @Composable
 fun rememberWorkerGridColumns(): Int {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
